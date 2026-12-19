@@ -1,0 +1,24 @@
+# Build & Xcode artifacts
+.build/
+build/
+DerivedData/
+.swiftpm/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+*.moved-aside
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Packaging output
+dist/
+*.dmg
+*.pkg
+*.app
