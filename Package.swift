@@ -62,6 +62,10 @@ let package = Package(
         .testTarget(
             name: "OrbitInfrastructureTests",
             dependencies: ["OrbitDomain", "OrbitInfrastructure"]
+        ),
+        .testTarget(
+            name: "OrbitUITests",
+            dependencies: ["OrbitDomain", "OrbitUI"]
         )
     ]
 )

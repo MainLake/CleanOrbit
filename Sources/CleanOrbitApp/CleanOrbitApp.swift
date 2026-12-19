@@ -4,7 +4,7 @@ import OrbitInfrastructure
 import OrbitUI
 import SwiftUI
 
-/// Composition Root: Único lugar de toda la aplicación donde se ensamblan las dependencias concretas.
+/// Composition Root: Único lugar donde se ensamblan las dependencias concretas.
 @MainActor
 final class AppCompositionRoot {
     let shellViewModel: OrbitShellViewModel
@@ -17,7 +17,7 @@ final class AppCompositionRoot {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let pathGuard = SystemPathGuard(homeDirectory: home)
         let diskProvider = MacDiskMetricsProvider()
-        let trashService = WorkspaceTrashService()
+        let trashService = WorkspaceTrashService(homeDirectory: home)
         let runningAppsProvider = WorkspaceRunningAppsProvider()
         let rules = DefaultRulesCatalog.makeAllRules()
 
@@ -49,12 +49,14 @@ final class AppCompositionRoot {
             mode: .smartClean,
             runScanUseCase: runScanUseCase,
             executeCleanupUseCase: executeCleanupUseCase,
+            runningAppsProvider: runningAppsProvider,
             onStorageChanged: refreshDiskCallback
         )
         self.deepCleanViewModel = CleanScanViewModel(
             mode: .deepClean,
             runScanUseCase: runScanUseCase,
             executeCleanupUseCase: executeCleanupUseCase,
+            runningAppsProvider: runningAppsProvider,
             onStorageChanged: refreshDiskCallback
         )
         self.spaceMapViewModel = SpaceMapViewModel(
@@ -68,6 +70,7 @@ final class AppCompositionRoot {
             inventoryScanner: appInventoryScanner,
             safetyValidator: pathGuard,
             trashService: trashService,
+            runningAppsProvider: runningAppsProvider,
             onStorageChanged: refreshDiskCallback
         )
     }
@@ -80,7 +83,6 @@ final class OrbitAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // Cero procesos residentes en segundo plano cuando el usuario cierra la ventana.
         true
     }
 }

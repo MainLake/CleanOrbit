@@ -2,7 +2,7 @@ import AppKit
 import OrbitDomain
 import SwiftUI
 
-/// Explorador visual interactivo Space Map: muestra qué carpetas reales consumen el almacenamiento.
+/// Explorador visual interactivo Space Map con mosaico proporcional y lista navegable.
 public struct SpaceMapView: View {
     private var viewModel: SpaceMapViewModel
 
@@ -28,7 +28,7 @@ public struct SpaceMapView: View {
                     Spacer()
                     VStack(spacing: 10) {
                         ProgressView()
-                        Text("Calculando tamaño físico real en APFS...")
+                        Text("Analizando carpetas en paralelo en APFS...")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -36,20 +36,22 @@ public struct SpaceMapView: View {
                 }
                 Spacer()
             } else if let root = viewModel.currentRootNode {
+                if !root.children.isEmpty {
+                    SpaceLensBlocksView(
+                        nodes: root.children,
+                        totalBytes: root.allocatedBytes,
+                        onSelectNode: { viewModel.navigate(to: $0.url) }
+                    )
+                }
+
                 ScrollView {
                     VStack(spacing: 10) {
                         ForEach(root.children) { child in
                             SpaceNodeRowView(
                                 node: child,
                                 parentTotalBytes: max(1, root.allocatedBytes),
-                                onDrillDown: {
-                                    if child.isDirectory {
-                                        Task { await viewModel.navigate(to: child.url) }
-                                    }
-                                },
-                                onMoveToTrash: {
-                                    Task { await viewModel.moveNodeToTrash(child) }
-                                }
+                                onDrillDown: { if child.isDirectory { viewModel.navigate(to: child.url) } },
+                                onMoveToTrash: { Task { await viewModel.moveNodeToTrash(child) } }
                             )
                         }
                     }
@@ -61,8 +63,8 @@ public struct SpaceMapView: View {
         }
         .padding(24)
         .navigationTitle("Space Map")
-        .task {
-            await viewModel.loadInitialHome()
+        .onAppear {
+            viewModel.loadInitialHome()
         }
     }
 
@@ -72,20 +74,17 @@ public struct SpaceMapView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Mapa Visual de Almacenamiento")
                         .font(.system(size: 24, weight: .bold, design: .rounded))
-                    Text("Haz clic en cualquier carpeta para explorar dónde se van tus gigabytes. Tus documentos personales están protegidos contra borrado accidental.")
+                    Text("Explora visualmente dónde están tus gigabytes. Tus documentos y fotos están protegidos contra borrado accidental.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button {
-                    chooseCustomFolder()
-                } label: {
+                Button(action: chooseCustomFolder) {
                     Label("Elegir carpeta...", systemImage: "folder.badge.gearshape")
                 }
                 .buttonStyle(.bordered)
             }
 
-            // Ruta de navegación (Breadcrumbs)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(viewModel.breadcrumbs.enumerated()), id: \.element) { idx, crumbURL in
@@ -95,7 +94,7 @@ public struct SpaceMapView: View {
                                 .foregroundStyle(.tertiary)
                         }
                         Button(crumbURL.lastPathComponent.isEmpty ? "Disco" : crumbURL.lastPathComponent) {
-                            Task { await viewModel.navigate(to: crumbURL) }
+                            viewModel.navigate(to: crumbURL)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -112,7 +111,7 @@ public struct SpaceMapView: View {
         panel.allowsMultipleSelection = false
         panel.prompt = "Analizar carpeta"
         if panel.runModal() == .OK, let url = panel.url {
-            Task { await viewModel.navigate(to: url, resetBreadcrumbs: true) }
+            viewModel.navigate(to: url, resetBreadcrumbs: true)
         }
     }
 }
@@ -123,72 +122,50 @@ private struct SpaceNodeRowView: View {
     let onDrillDown: () -> Void
     let onMoveToTrash: () -> Void
 
-    private var fraction: Double {
-        min(1.0, max(0.02, Double(node.allocatedBytes) / Double(parentTotalBytes)))
-    }
-
     var body: some View {
+        let fraction = min(1.0, max(0.02, Double(node.allocatedBytes) / Double(parentTotalBytes)))
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
-                    .font(.title3)
-                    .foregroundStyle(node.isDirectory ? OrbitTheme.accentCyan : .secondary)
+                AppIconBadgeView(fileURL: node.url, fallbackSymbol: node.isDirectory ? "folder.fill" : "doc.fill", size: 28)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(node.name)
-                            .font(.subheadline.weight(.semibold))
+                        Text(node.name).font(.subheadline.weight(.semibold))
                         SafetyBadgeView(level: node.safetyLevel)
                     }
                     if let hint = node.humanHint {
-                        Text(hint)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(hint).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-
                 Spacer()
-
                 Text(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))
                     .font(.system(.callout, design: .rounded, weight: .bold))
 
-                Button {
-                    OrbitDesktopActions.revealInFinder(node.url)
-                } label: {
+                Button { OrbitDesktopActions.revealInFinder(node.url) } label: {
                     Image(systemName: "magnifyingglass.circle")
                 }
                 .buttonStyle(.borderless)
                 .help("Mostrar en Finder")
 
                 if node.safetyLevel != .protected {
-                    Button(role: .destructive, action: onMoveToTrash) {
-                        Image(systemName: "trash")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Enviar a la Papelera")
+                    Button(role: .destructive, action: onMoveToTrash) { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
+                        .help("Enviar a la Papelera")
                 }
             }
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.07))
-                    Capsule()
-                        .fill(OrbitTheme.orbitGradient)
-                        .frame(width: geo.size.width * fraction)
+                    Capsule().fill(Color.primary.opacity(0.07))
+                    Capsule().fill(OrbitTheme.orbitGradient).frame(width: geo.size.width * fraction)
                 }
             }
-            .frame(height: 6)
+            .frame(height: 5)
         }
-        .padding(14)
-        .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .padding(12)
+        .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
         .contentShape(Rectangle())
-        .onTapGesture {
-            if node.isDirectory { onDrillDown() }
-        }
+        .onTapGesture { if node.isDirectory { onDrillDown() } }
     }
 }

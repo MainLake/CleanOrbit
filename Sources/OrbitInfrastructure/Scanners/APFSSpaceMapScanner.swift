@@ -1,7 +1,7 @@
 import Foundation
 import OrbitDomain
 
-/// Escáner jerárquico rápido para el módulo visual Space Map.
+/// Escáner jerárquico multinúcleo en paralelo para el módulo visual Space Map.
 public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
     private let safetyValidator: any PathSafetyValidator
 
@@ -16,7 +16,8 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
         "Music": "Biblioteca musical y audio personal (protegida)",
         "Developer": "Herramientas, simuladores y proyectos de desarrollo",
         "Caches": "Archivos temporales regenerables de tus aplicaciones",
-        "Application Support": "Datos internos, complementos y bases locales de tus apps"
+        "Application Support": "Datos internos, complementos y bases locales de tus apps",
+        "Containers": "Espacios aislados de aplicaciones descargadas de App Store"
     ]
 
     public init(safetyValidator: any PathSafetyValidator) {
@@ -25,88 +26,81 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
 
     public func scanDirectory(
         at rootURL: URL,
-        maxChildrenPerLevel: Int = 14,
-        maxDepth: Int = 2
+        maxChildrenPerLevel: Int = 16,
+        maxDepth: Int = 1
     ) async -> SpaceNode? {
-        let validator = safetyValidator
-        return await Task.detached(priority: .userInitiated) {
-            Self.buildNode(
-                at: rootURL,
-                currentDepth: 0,
-                maxDepth: maxDepth,
-                maxChildren: maxChildrenPerLevel,
-                validator: validator
-            )
-        }.value
-    }
-
-    private static func buildNode(
-        at url: URL,
-        currentDepth: Int,
-        maxDepth: Int,
-        maxChildren: Int,
-        validator: any PathSafetyValidator
-    ) -> SpaceNode? {
-        if Task.isCancelled { return nil }
         let fm = FileManager.default
         var isDirObj: ObjCBool = false
-        guard fm.fileExists(atPath: url.path, isDirectory: &isDirObj) else { return nil }
-        let isDirectory = isDirObj.boolValue
+        guard fm.fileExists(atPath: rootURL.path, isDirectory: &isDirObj) else { return nil }
 
-        let name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
-        let hint = folderHints[name]
-        let safety = validator.classify(url: url)
+        let name = rootURL.lastPathComponent.isEmpty ? rootURL.path : rootURL.lastPathComponent
+        let rootSafety = safetyValidator.classify(url: rootURL)
 
-        if !isDirectory || currentDepth >= maxDepth {
-            let footprint = APFSFileScanner.measureFootprint(at: url)
-            guard footprint.allocatedBytes > 0 else { return nil }
+        guard isDirObj.boolValue else {
+            let footprint = APFSFileScanner.measureFootprint(at: rootURL)
             return SpaceNode(
                 name: name,
-                humanHint: hint,
-                url: url,
+                humanHint: Self.folderHints[name],
+                url: rootURL,
                 allocatedBytes: footprint.allocatedBytes,
-                isDirectory: isDirectory,
-                safetyLevel: safety
+                isDirectory: false,
+                safetyLevel: rootSafety
             )
         }
 
         guard let entries = try? fm.contentsOfDirectory(
-            at: url,
+            at: rootURL,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: []
+            options: [.skipsHiddenFiles]
         ) else {
             return nil
         }
 
-        var childNodes: [SpaceNode] = []
-        for entry in entries {
-            if Task.isCancelled { break }
-            let values = try? entry.resourceValues(forKeys: [.isSymbolicLinkKey])
-            if values?.isSymbolicLink == true { continue }
+        let validator = safetyValidator
 
-            if let child = buildNode(
-                at: entry,
-                currentDepth: currentDepth + 1,
-                maxDepth: maxDepth,
-                maxChildren: maxChildren,
-                validator: validator
-            ) {
-                childNodes.append(child)
+        // Escaneo paralelo en todos los núcleos de Apple Silicon con cancelación cooperativa
+        let children = await withTaskGroup(of: SpaceNode?.self, returning: [SpaceNode].self) { group in
+            for entry in entries {
+                group.addTask {
+                    if Task.isCancelled { return nil }
+                    let values = try? entry.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+                    if values?.isSymbolicLink == true { return nil }
+
+                    let isChildDir = values?.isDirectory == true
+                    let childName = entry.lastPathComponent
+                    let footprint = APFSFileScanner.measureFootprint(at: entry)
+                    guard footprint.allocatedBytes > 0 else { return nil }
+
+                    return SpaceNode(
+                        name: childName,
+                        humanHint: Self.folderHints[childName],
+                        url: entry,
+                        allocatedBytes: footprint.allocatedBytes,
+                        isDirectory: isChildDir,
+                        safetyLevel: validator.classify(url: entry)
+                    )
+                }
             }
+
+            var collected: [SpaceNode] = []
+            for await node in group {
+                if let node { collected.append(node) }
+            }
+            return collected.sorted { $0.allocatedBytes > $1.allocatedBytes }
         }
 
-        childNodes.sort { $0.allocatedBytes > $1.allocatedBytes }
-        let totalBytes = childNodes.reduce(0) { $0 + $1.allocatedBytes }
-        let topChildren = Array(childNodes.prefix(maxChildren))
+        let totalBytes = children.reduce(0) { $0 + $1.allocatedBytes }
+        let visibleChildren = Array(children.prefix(maxChildrenPerLevel))
+        _ = maxDepth
 
         return SpaceNode(
             name: name,
-            humanHint: hint,
-            url: url,
+            humanHint: Self.folderHints[name],
+            url: rootURL,
             allocatedBytes: totalBytes,
             isDirectory: true,
-            safetyLevel: safety,
-            children: topChildren
+            safetyLevel: rootSafety,
+            children: visibleChildren
         )
     }
 }

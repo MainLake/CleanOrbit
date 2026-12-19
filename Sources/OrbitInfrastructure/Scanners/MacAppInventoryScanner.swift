@@ -1,7 +1,7 @@
 import Foundation
 import OrbitDomain
 
-/// Escáner del Desinstalador Completo y detector de residuos huérfanos de apps ya borradas.
+/// Escáner del Desinstalador Completo y detector de residuos huérfanos en Application Support, Containers, Caches y Saved State.
 public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
     private let homeDirectory: URL
     private let runningAppsProvider: any RunningAppsProvider
@@ -50,17 +50,8 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
                     installedNormalizedNames.insert(appURL.deletingPathExtension().lastPathComponent.lowercased())
 
                     let appFootprint = APFSFileScanner.measureFootprint(at: appURL)
-                    let relatedURLs = Self.findRelatedSupportURLs(
-                        bundleID: bundleID,
-                        appName: displayName,
-                        homeDirectory: home
-                    )
-                    let supportBytes = relatedURLs.reduce(Int64(0)) { acc, url in
-                        acc + APFSFileScanner.measureFootprint(at: url).allocatedBytes
-                    }
-
-                    let isAppleOrSystem = bundleID.hasPrefix("com.apple.") || appURL.path.hasPrefix("/System/")
-                    let isRunning = runningMap[bundleID] != nil
+                    let relatedURLs = Self.findRelatedSupportURLs(bundleID: bundleID, appName: displayName, homeDirectory: home)
+                    let supportBytes = relatedURLs.reduce(Int64(0)) { $0 + APFSFileScanner.measureFootprint(at: $1).allocatedBytes }
 
                     installedRecords.append(
                         InstalledAppRecord(
@@ -71,26 +62,14 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
                             appBundleBytes: appFootprint.allocatedBytes,
                             supportURLs: relatedURLs,
                             supportBytes: supportBytes,
-                            isSystemOrProtected: isAppleOrSystem,
-                            isCurrentlyRunning: isRunning
+                            isSystemOrProtected: bundleID.hasPrefix("com.apple.") || appURL.path.hasPrefix("/System/"),
+                            isCurrentlyRunning: runningMap[bundleID] != nil
                         )
                     )
                 }
             }
 
-            // También registrar apps del sistema en /System/Applications para no marcarlas falsamente como huérfanas.
-            if let sysApps = try? FileManager.default.contentsOfDirectory(
-                at: URL(fileURLWithPath: "/System/Applications"),
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) {
-                for sysURL in sysApps where sysURL.pathExtension == "app" {
-                    if let b = Bundle(url: sysURL), let id = b.bundleIdentifier {
-                        installedBundleIDs.insert(id.lowercased())
-                    }
-                }
-            }
-
+            Self.collectSystemBundleIDs(into: &installedBundleIDs)
             installedRecords.sort { $0.totalFootprintBytes > $1.totalFootprintBytes }
 
             let orphans = Self.detectOrphanedLeftovers(
@@ -98,17 +77,27 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
                 installedBundleIDs: installedBundleIDs,
                 installedNames: installedNormalizedNames
             )
-
             return AppInventoryReport(apps: installedRecords, orphanedLeftovers: orphans)
         }.value
     }
 
-    private static func findRelatedSupportURLs(
-        bundleID: String,
-        appName: String,
-        homeDirectory: URL
-    ) -> [URL] {
-        let fm = FileManager.default
+    private static func collectSystemBundleIDs(into set: inout Set<String>) {
+        let systemDirs = ["/System/Applications", "/System/Applications/Utilities"]
+        for path in systemDirs {
+            guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: URL(fileURLWithPath: path),
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for url in urls where url.pathExtension == "app" {
+                if let id = Bundle(url: url)?.bundleIdentifier {
+                    set.insert(id.lowercased())
+                }
+            }
+        }
+    }
+
+    private static func findRelatedSupportURLs(bundleID: String, appName: String, homeDirectory: URL) -> [URL] {
         let candidates: [URL] = [
             homeDirectory.appendingPathComponent("Library/Application Support/\(appName)"),
             homeDirectory.appendingPathComponent("Library/Application Support/\(bundleID)"),
@@ -119,16 +108,10 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
             homeDirectory.appendingPathComponent("Library/Saved Application State/\(bundleID).savedState"),
             homeDirectory.appendingPathComponent("Library/Logs/\(appName)")
         ]
-
         var seen = Set<String>()
-        var existing: [URL] = []
-        for url in candidates where fm.fileExists(atPath: url.path) {
-            let norm = url.standardizedFileURL.path
-            if seen.insert(norm).inserted {
-                existing.append(url)
-            }
+        return candidates.filter {
+            FileManager.default.fileExists(atPath: $0.path) && seen.insert($0.standardizedFileURL.path).inserted
         }
-        return existing
     }
 
     private static func detectOrphanedLeftovers(
@@ -136,39 +119,35 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
         installedBundleIDs: Set<String>,
         installedNames: Set<String>
     ) -> [OrphanedLeftover] {
-        let inspectionTargets: [(relPath: String, kindLabel: String)] = [
-            ("Library/Saved Application State", "Estado guardado de ventana"),
-            ("Library/Caches", "Caché huérfano")
+        let targets: [(relPath: String, kindLabel: String)] = [
+            ("Library/Application Support", "Datos de soporte huérfanos"),
+            ("Library/Containers", "Contenedor huérfano"),
+            ("Library/Caches", "Caché huérfano"),
+            ("Library/Saved Application State", "Estado guardado de ventana")
         ]
+        let validTLDs: Set<String> = ["com", "org", "io", "net", "app", "us", "co", "dev", "me"]
 
         var leftovers: [OrphanedLeftover] = []
-
-        for target in inspectionTargets {
+        for target in targets {
             let dirURL = homeDirectory.appendingPathComponent(target.relPath, isDirectory: true)
             guard let items = try? FileManager.default.contentsOfDirectory(
-                at: dirURL,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
+                at: dirURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
             ) else { continue }
 
             for itemURL in items {
                 if Task.isCancelled { break }
-                let rawName = itemURL.lastPathComponent
-                let cleanID = rawName.replacingOccurrences(of: ".savedState", with: "")
+                let cleanID = itemURL.lastPathComponent.replacingOccurrences(of: ".savedState", with: "")
                 let lowerID = cleanID.lowercased()
-
-                // Solo evaluar identificadores claros tipo reverse-DNS de terceros (com.vendor.app)
                 let segments = lowerID.split(separator: ".")
-                guard segments.count >= 3,
-                      ["com", "org", "io", "net", "app", "us", "co"].contains(String(segments[0])),
-                      !lowerID.hasPrefix("com.apple.") else {
-                    continue
-                }
 
-                // Verificar que no coincida con ninguna app instalada (ni como prefijo helper/updater)
-                let matchesInstalled = installedBundleIDs.contains(where: { installed in
-                    lowerID == installed || lowerID.hasPrefix(installed + ".") || installed.hasPrefix(lowerID + ".")
-                })
+                // Solo considerar identificadores reverse-DNS de terceros (evita falsos positivos en carpetas genéricas)
+                guard segments.count >= 3,
+                      validTLDs.contains(String(segments[0])),
+                      !lowerID.hasPrefix("com.apple.") else { continue }
+
+                let matchesInstalled = installedBundleIDs.contains {
+                    lowerID == $0 || lowerID.hasPrefix($0 + ".") || $0.hasPrefix(lowerID + ".")
+                }
                 if matchesInstalled { continue }
 
                 let friendly = FriendlyAppNameResolver.friendlyName(forFolderName: cleanID).name
@@ -183,13 +162,11 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
                         identifierHint: cleanID,
                         locationKind: target.kindLabel,
                         url: itemURL,
-                        allocatedBytes: footprint.allocatedBytes,
-                        isSelected: false
+                        allocatedBytes: footprint.allocatedBytes
                     )
                 )
             }
         }
-
         return leftovers.sorted { $0.allocatedBytes > $1.allocatedBytes }
     }
 }

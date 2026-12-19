@@ -42,24 +42,19 @@ public struct AppUninstallerView: View {
                     Spacer()
                 }
                 Spacer()
+            } else if selectedTab == .installedApps {
+                installedAppsList
             } else {
-                switch selectedTab {
-                case .installedApps:
-                    installedAppsList
-                case .orphanedLeftovers:
-                    orphansList
-                }
+                orphansList
             }
         }
         .padding(24)
         .navigationTitle("Aplicaciones y Residuos")
         .task {
-            if viewModel.apps.isEmpty {
-                await viewModel.refreshInventory()
-            }
+            if viewModel.apps.isEmpty { await viewModel.refreshInventory() }
         }
         .confirmationDialog(
-            "¿Enviar aplicación y todos sus datos asociados a la Papelera?",
+            "¿Enviar aplicación y todos sus datos ocultos a la Papelera?",
             isPresented: Binding(
                 get: { appPendingConfirmation != nil },
                 set: { if !$0 { appPendingConfirmation = nil } }
@@ -71,7 +66,7 @@ public struct AppUninstallerView: View {
             }
             Button("Cancelar", role: .cancel) {}
         } message: { app in
-            Text("Se moverán a la Papelera tanto '\(app.displayName).app' como \(app.supportURLs.count) carpetas ocultas asociadas en tu Biblioteca.")
+            Text("Se moverán a la Papelera '\(app.displayName).app' y \(app.supportURLs.count) carpetas ocultas asociadas en tu Biblioteca.")
         }
     }
 
@@ -90,9 +85,7 @@ public struct AppUninstallerView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 240)
             }
-
             Spacer()
-
             Button {
                 Task { await viewModel.refreshInventory() }
             } label: {
@@ -106,57 +99,10 @@ public struct AppUninstallerView: View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 ForEach(viewModel.filteredApps) { app in
-                    HStack(spacing: 14) {
-                        Image(systemName: "app.badge.checkmark")
-                            .font(.title2)
-                            .foregroundStyle(OrbitTheme.accentIndigo)
-                            .frame(width: 38, height: 38)
-                            .background(OrbitTheme.orbitGradient.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 8) {
-                                Text(app.displayName)
-                                    .font(.subheadline.weight(.semibold))
-                                if let version = app.version {
-                                    Text("v\(version)")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if app.isCurrentlyRunning {
-                                    Text("Abierta")
-                                        .font(.caption2.weight(.medium))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(OrbitTheme.reviewAmber.opacity(0.16), in: Capsule())
-                                        .foregroundStyle(OrbitTheme.reviewAmber)
-                                }
-                            }
-                            Text("App: \(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)) · Datos ocultos en Library: \(OrbitByteFormatter.string(fromBytes: app.supportBytes)) (\(app.supportURLs.count) rutas)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-
-                        Text(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes))
-                            .font(.system(.callout, design: .rounded, weight: .bold))
-
-                        if app.isSystemOrProtected {
-                            SafetyBadgeView(level: .protected)
-                        } else {
-                            Button("Desinstalar limpia") {
-                                appPendingConfirmation = app
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(app.isCurrentlyRunning)
-                        }
-                    }
-                    .padding(14)
-                    .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                    InstalledAppRowView(
+                        app: app,
+                        onCloseApp: { Task { await viewModel.closeAppGracefully(app) } },
+                        onRequestUninstall: { appPendingConfirmation = app }
                     )
                 }
             }
@@ -166,7 +112,7 @@ public struct AppUninstallerView: View {
     private var orphansList: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Archivos olvidados por aplicaciones que ya borraste en el pasado.")
+                Text("Carpetas abandonadas en Application Support, Containers y Caches por apps que ya eliminaste.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -174,7 +120,7 @@ public struct AppUninstallerView: View {
                     Button {
                         Task { await viewModel.cleanSelectedOrphans() }
                     } label: {
-                        Label("Enviar residuos a Papelera (\(OrbitByteFormatter.string(fromBytes: viewModel.selectedOrphansBytes)))", systemImage: "trash")
+                        Label("Enviar a Papelera (\(OrbitByteFormatter.string(fromBytes: viewModel.selectedOrphansBytes)))", systemImage: "trash")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(OrbitTheme.safeGreen)
@@ -191,32 +137,22 @@ public struct AppUninstallerView: View {
                     LazyVStack(spacing: 8) {
                         ForEach(viewModel.orphanedLeftovers) { orphan in
                             HStack(spacing: 12) {
-                                Button {
-                                    viewModel.toggleOrphan(orphan.id)
-                                } label: {
+                                Button { viewModel.toggleOrphan(orphan.id) } label: {
                                     Image(systemName: orphan.isSelected ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(orphan.isSelected ? OrbitTheme.accentCyan : .secondary)
                                 }
                                 .buttonStyle(.plain)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Restos de \(orphan.suspectedAppName)")
-                                        .font(.subheadline.weight(.semibold))
-                                    Text("\(orphan.locationKind) · \(orphan.identifierHint)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                    Text("Restos de \(orphan.suspectedAppName)").font(.subheadline.weight(.semibold))
+                                    Text("\(orphan.locationKind) · \(orphan.identifierHint)").font(.caption).foregroundStyle(.secondary)
                                 }
-
                                 Spacer()
-
                                 Text(OrbitByteFormatter.string(fromBytes: orphan.allocatedBytes))
                                     .font(.system(.callout, design: .rounded, weight: .semibold))
-
-                                Button("Ver en Finder") {
-                                    OrbitDesktopActions.revealInFinder(orphan.url)
-                                }
-                                .buttonStyle(.link)
-                                .font(.caption)
+                                Button("Ver en Finder") { OrbitDesktopActions.revealInFinder(orphan.url) }
+                                    .buttonStyle(.link)
+                                    .font(.caption)
                             }
                             .padding(12)
                             .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))

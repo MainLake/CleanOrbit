@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import OrbitDomain
 
-/// ViewModel desacoplado que coordina Smart Clean y Limpieza Profunda usando solo contratos de OrbitDomain.
+/// ViewModel desacoplado que coordina Smart Clean y Limpieza Profunda.
 @MainActor
 @Observable
 public final class CleanScanViewModel {
@@ -18,6 +18,7 @@ public final class CleanScanViewModel {
 
     private let runScanUseCase: RunScanUseCase
     private let executeCleanupUseCase: ExecuteCleanupUseCase
+    private let runningAppsProvider: any RunningAppsProvider
     private let onStorageChanged: @MainActor () async -> Void
     private var scanTask: Task<Void, Never>?
 
@@ -25,11 +26,13 @@ public final class CleanScanViewModel {
         mode: ScanMode,
         runScanUseCase: RunScanUseCase,
         executeCleanupUseCase: ExecuteCleanupUseCase,
+        runningAppsProvider: any RunningAppsProvider,
         onStorageChanged: @escaping @MainActor () async -> Void = {}
     ) {
         self.mode = mode
         self.runScanUseCase = runScanUseCase
         self.executeCleanupUseCase = executeCleanupUseCase
+        self.runningAppsProvider = runningAppsProvider
         self.onStorageChanged = onStorageChanged
     }
 
@@ -101,6 +104,22 @@ public final class CleanScanViewModel {
         report = current
     }
 
+    public func closeRunningAppAndSelect(_ itemID: UUID) async {
+        guard let current = report,
+              let target = current.items.first(where: { $0.id == itemID }),
+              let bundleID = target.associatedBundleIdentifier else { return }
+
+        let closed = await runningAppsProvider.terminateGracefully(bundleIdentifier: bundleID)
+        guard closed, var updated = report else { return }
+
+        for idx in updated.items.indices where updated.items[idx].associatedBundleIdentifier == bundleID {
+            var refreshed = updated.items[idx].withRunningApp(name: nil)
+            refreshed.isSelected = true
+            updated.items[idx] = refreshed
+        }
+        report = updated
+    }
+
     public func selectOnlySafeAuto() {
         guard var current = report else { return }
         for idx in current.items.indices {
@@ -113,9 +132,7 @@ public final class CleanScanViewModel {
     public func setCategorySelection(_ category: CleanupCategory, isSelected: Bool) {
         guard var current = report else { return }
         for idx in current.items.indices where current.items[idx].category == category {
-            if isSelected && current.items[idx].isAppCurrentlyRunning {
-                continue
-            }
+            if isSelected && current.items[idx].isAppCurrentlyRunning { continue }
             current.items[idx].isSelected = isSelected
         }
         report = current
@@ -126,10 +143,7 @@ public final class CleanScanViewModel {
         isCleaning = true
         defer { isCleaning = false }
 
-        let options = CleanupExecutionOptions(
-            isDryRun: isDryRunEnabled,
-            skipRunningApps: true
-        )
+        let options = CleanupExecutionOptions(isDryRun: isDryRunEnabled, skipRunningApps: true)
         let result = await executeCleanupUseCase.execute(items: current.items, options: options)
         lastCleanupResult = result
 
@@ -137,6 +151,29 @@ public final class CleanScanViewModel {
             var updated = current
             updated.items.removeAll { result.cleanedItemIDs.contains($0.id) }
             report = updated
+            await onStorageChanged()
+        }
+    }
+
+    public func emptyPendingTrashNow() async {
+        guard let last = lastCleanupResult, !last.pendingTrashLocations.isEmpty, !isCleaning else { return }
+        isCleaning = true
+        defer { isCleaning = false }
+
+        let purgedBytes = await executeCleanupUseCase.purgePendingTrashItems(
+            last.pendingTrashLocations,
+            expectedBytes: last.bytesPendingInTrash
+        )
+        if purgedBytes > 0 {
+            lastCleanupResult = CleanupExecutionResult(
+                isDryRun: false,
+                cleanedItemIDs: last.cleanedItemIDs,
+                freedBytes: last.freedBytes,
+                physicallyFreedBytes: last.physicallyFreedBytes + purgedBytes,
+                pendingTrashLocations: [],
+                skippedReasons: last.skippedReasons,
+                failures: last.failures
+            )
             await onStorageChanged()
         }
     }

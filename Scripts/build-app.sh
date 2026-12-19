@@ -24,6 +24,9 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 cp "${REPO_ROOT}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+if [[ -f "${REPO_ROOT}/Resources/AppIcon.icns" ]]; then
+    cp "${REPO_ROOT}/Resources/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
+fi
 printf "APPL????" > "${CONTENTS_DIR}/PkgInfo"
 
 echo "==> Firmando paquete (${SIGN_IDENTITY})..."

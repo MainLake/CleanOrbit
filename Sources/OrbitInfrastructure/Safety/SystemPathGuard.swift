@@ -2,72 +2,45 @@ import Foundation
 import OrbitDomain
 
 /// Guardián inmutable del contrato Zero-Brick.
-/// Ninguna regla ni acción del usuario puede eliminar rutas protegidas por este validador.
 public struct SystemPathGuard: PathSafetyValidator, Sendable {
     private let homePath: String
+    private let trashPath: String
 
-    /// Prefijos absolutos del sistema operativo que jamás pueden tocarse.
     private static let immutableSystemPrefixes: [String] = [
-        "/System",
-        "/usr",
-        "/bin",
-        "/sbin",
-        "/Library/Apple",
-        "/Library/Extensions",
-        "/Library/Frameworks",
-        "/private/var/db",
-        "/private/etc",
-        "/etc",
-        "/var/db",
-        "/cores",
-        "/dev"
+        "/System", "/usr", "/bin", "/sbin",
+        "/Library/Apple", "/Library/Extensions", "/Library/Frameworks",
+        "/private/var/db", "/private/etc", "/etc", "/var/db", "/cores", "/dev"
     ]
 
-    /// Subrutas críticas relativas a la carpeta del usuario (protección de documentos, fotos, credenciales y sesiones).
     private static let protectedHomeRelativePrefixes: [String] = [
-        "Desktop",
-        "Documents",
-        "Pictures",
-        "Movies",
-        "Music",
-        ".ssh",
-        ".gnupg",
-        ".aws",
-        ".config",
-        "Library/Keychains",
-        "Library/Accounts",
-        "Library/Passwords",
-        "Library/Mail",
-        "Library/Messages",
-        "Library/Calendars",
-        "Library/Contacts",
-        "Library/HomeKit",
-        "Library/Cookies",
-        "Library/Safari/Bookmarks.plist",
-        "Library/Safari/History.db",
+        "Desktop", "Documents", "Pictures", "Movies", "Music",
+        ".ssh", ".gnupg", ".aws", ".config",
+        "Library/Keychains", "Library/Accounts", "Library/Passwords",
+        "Library/Mail", "Library/Messages", "Library/Calendars",
+        "Library/Contacts", "Library/HomeKit", "Library/Cookies",
+        "Library/Safari/Bookmarks.plist", "Library/Safari/History.db",
         "Library/Application Support/AddressBook",
         "Library/Application Support/CloudDocs",
         "Library/Application Support/MobileSync",
         "Library/Application Support/com.apple.sharedfilelist"
     ]
 
-    /// Carpetas raíz estructurales que nunca deben borrarse enteras (solo elementos específicos dentro de ellas).
     private static let nonDeletableContainerRelatives: Set<String> = [
-        "",
-        "Downloads",
-        "Applications",
-        "Library",
-        "Library/Caches",
-        "Library/Logs",
-        "Library/Application Support",
-        "Library/Containers",
-        "Library/Preferences",
-        "Library/Saved Application State",
-        "Library/Developer"
+        "", ".Trash", "Downloads", "Applications", "Library",
+        "Library/Caches", "Library/Logs", "Library/Application Support",
+        "Library/Containers", "Library/Preferences",
+        "Library/Saved Application State", "Library/Developer"
     ]
 
     public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
-        self.homePath = Self.normalizePath(homeDirectory)
+        let normalizedHome = Self.normalizePath(homeDirectory)
+        self.homePath = normalizedHome
+        self.trashPath = normalizedHome + "/.Trash"
+    }
+
+    public func isInsideUserTrash(_ url: URL) -> Bool {
+        let normalized = Self.normalizePath(url)
+        return normalized.hasPrefix(trashPath + "/") && normalized != trashPath
     }
 
     public func validateDeletion(of url: URL) -> PathValidationResult {
@@ -77,19 +50,16 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
             return .blocked(reason: "Directorio raíz del sistema")
         }
 
-        // 1. Bloqueo absoluto de rutas de macOS / SIP
         for prefix in Self.immutableSystemPrefixes {
             if normalized == prefix || normalized.hasPrefix(prefix + "/") {
                 return .blocked(reason: "Ruta protegida del sistema macOS")
             }
         }
 
-        // Bloquear aplicaciones nativas de Apple
         if normalized.hasPrefix("/System/Applications") {
             return .blocked(reason: "Aplicación integrada de macOS")
         }
 
-        // 2. Si está dentro del directorio del usuario, validar contenedores y datos personales
         if normalized == homePath {
             return .blocked(reason: "Carpeta principal del usuario")
         }
@@ -107,7 +77,10 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
                 }
             }
 
-            // Clasificar nivel según ubicación conocida
+            if relative.hasPrefix(".Trash/") {
+                return .allowed(.reviewRequired)
+            }
+
             if relative.hasPrefix("Library/Caches/") || relative.hasPrefix("Library/Logs/") {
                 return .allowed(.safeAuto)
             }
@@ -115,7 +88,6 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
             return .allowed(.reviewRequired)
         }
 
-        // 3. Permitir desinstalación explícita de apps de terceros en /Applications/<App>.app
         if normalized.hasPrefix("/Applications/") && normalized.hasSuffix(".app") {
             return .allowed(.reviewRequired)
         }
@@ -125,10 +97,8 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
 
     public func classify(url: URL) -> SafetyLevel {
         switch validateDeletion(of: url) {
-        case .allowed(let level):
-            return level
-        case .blocked:
-            return .protected
+        case .allowed(let level): return level
+        case .blocked: return .protected
         }
     }
 

@@ -1,7 +1,7 @@
 import OrbitDomain
 import SwiftUI
 
-/// Pantalla principal de Smart Clean y Limpieza Profunda: pensada para limpiar en 1 clic sin miedo.
+/// Pantalla principal de Smart Clean y Limpieza Profunda.
 public struct ScanDashboardView: View {
     @Bindable private var viewModel: CleanScanViewModel
 
@@ -15,7 +15,13 @@ public struct ScanDashboardView: View {
                 heroHeaderCard
 
                 if let cleanupResult = viewModel.lastCleanupResult {
-                    cleanupResultBanner(cleanupResult)
+                    CleanupResultBannerView(
+                        result: cleanupResult,
+                        isBusy: viewModel.isCleaning,
+                        onEmptyPendingTrash: {
+                            Task { await viewModel.emptyPendingTrashNow() }
+                        }
+                    )
                 }
 
                 if !viewModel.groupedCategories.isEmpty {
@@ -57,7 +63,6 @@ public struct ScanDashboardView: View {
                     .help("Prueba cuánto liberarías sin mover ni un solo archivo.")
                 }
             }
-
             Spacer(minLength: 0)
         }
         .padding(24)
@@ -75,11 +80,11 @@ public struct ScanDashboardView: View {
                 .font(.callout)
                 .foregroundStyle(OrbitTheme.accentCyan)
         } else if let report = viewModel.report {
-            Text("Encontramos **\(OrbitByteFormatter.string(fromBytes: report.totalDiscoveredBytes))** en \(report.items.count) grupos. Todo se envía primero a tu **Papelera** para máxima tranquilidad.")
+            Text("Encontramos **\(OrbitByteFormatter.string(fromBytes: report.totalDiscoveredBytes))** en \(report.items.count) elementos. Puedes enviarlos a la Papelera y luego liberarlos del disco con un clic.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Analiza tu Mac en segundos sin procesos ocultos. Solo seleccionamos por defecto archivos **100% regenerables** que jamás borran tus fotos, documentos ni sesiones.")
+            Text("Analiza tu Mac en segundos sin procesos ocultos. Solo marcamos por defecto elementos **100% regenerables** que jamás borran tus fotos, documentos ni sesiones.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -99,10 +104,7 @@ public struct ScanDashboardView: View {
             Button {
                 viewModel.startScan()
             } label: {
-                Label(
-                    viewModel.report == nil ? "Escanear mi Mac" : "Volver a escanear",
-                    systemImage: "sparkles"
-                )
+                Label(viewModel.report == nil ? "Escanear mi Mac" : "Volver a escanear", systemImage: "sparkles")
             }
             .buttonStyle(.borderedProminent)
             .tint(OrbitTheme.accentIndigo)
@@ -146,39 +148,11 @@ public struct ScanDashboardView: View {
                     items: group.items,
                     totalBytes: group.totalBytes,
                     onToggleItem: { viewModel.toggleItem($0) },
+                    onCloseRunningApp: { id in Task { await viewModel.closeRunningAppAndSelect(id) } },
                     onSetAllInCategory: { viewModel.setCategorySelection(group.category, isSelected: $0) }
                 )
             }
         }
-    }
-
-    private func cleanupResultBanner(_ result: CleanupExecutionResult) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: result.isDryRun ? "info.circle.fill" : "checkmark.seal.fill")
-                    .foregroundStyle(OrbitTheme.safeGreen)
-                Text(
-                    result.isDryRun
-                        ? "Simulación completada: podrías recuperar \(OrbitByteFormatter.string(fromBytes: result.freedBytes)) sin tocar datos personales."
-                        : "¡Listo! \(OrbitByteFormatter.string(fromBytes: result.freedBytes)) fueron enviados a la Papelera de forma segura."
-                )
-                .font(.callout.weight(.semibold))
-            }
-
-            ForEach(result.skippedReasons, id: \.self) { skipped in
-                Text("• \(skipped)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(result.failures) { failure in
-                Text("• \(failure.url.lastPathComponent): \(failure.humanReason)")
-                    .font(.caption)
-                    .foregroundStyle(OrbitTheme.reviewAmber)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(OrbitTheme.safeGreen.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var cleanSlateCard: some View {
@@ -186,9 +160,9 @@ public struct ScanDashboardView: View {
             Image(systemName: "sparkles")
                 .font(.largeTitle)
                 .foregroundStyle(OrbitTheme.safeGreen)
-            Text("Tu Mac está libre de basura en esta categoría")
+            Text("Tu Mac está libre de basura en esta sección")
                 .font(.headline)
-            Text("No encontramos archivos temporales innecesarios que ocupen espacio significativo.")
+            Text("No quedan archivos temporales innecesarios pendientes de limpiar.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

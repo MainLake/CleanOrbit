@@ -1,40 +1,6 @@
 import Foundation
 
-/// Opciones de ejecución de limpieza (incluye modo Simulación / Dry Run).
-public struct CleanupExecutionOptions: Sendable, Equatable {
-    public let isDryRun: Bool
-    public let skipRunningApps: Bool
-
-    public init(isDryRun: Bool = false, skipRunningApps: Bool = true) {
-        self.isDryRun = isDryRun
-        self.skipRunningApps = skipRunningApps
-    }
-}
-
-/// Resultado transparente tras ejecutar o simular una limpieza.
-public struct CleanupExecutionResult: Sendable, Equatable {
-    public let isDryRun: Bool
-    public let cleanedItemIDs: Set<UUID>
-    public let freedBytes: Int64
-    public let skippedReasons: [String]
-    public let failures: [TrashItemFailure]
-
-    public init(
-        isDryRun: Bool,
-        cleanedItemIDs: Set<UUID>,
-        freedBytes: Int64,
-        skippedReasons: [String],
-        failures: [TrashItemFailure]
-    ) {
-        self.isDryRun = isDryRun
-        self.cleanedItemIDs = cleanedItemIDs
-        self.freedBytes = freedBytes
-        self.skippedReasons = skippedReasons
-        self.failures = failures
-    }
-}
-
-/// Caso de uso: Valida cada elemento seleccionado con defensa en profundidad y lo envía a la Papelera.
+/// Caso de uso: Valida cada elemento, mueve a Papelera y opcionalmente libera bloques físicos en disco.
 public struct ExecuteCleanupUseCase: Sendable {
     private let safetyValidator: any PathSafetyValidator
     private let trashService: any TrashService
@@ -57,11 +23,11 @@ public struct ExecuteCleanupUseCase: Sendable {
         let selectedItems = items.filter(\.isSelected)
         let runningApps = runningAppsProvider.runningApplicationsByBundleID()
 
-        var approvedItems: [CleanupItem] = []
+        var itemsToMoveToTrash: [CleanupItem] = []
+        var itemsAlreadyInTrash: [CleanupItem] = []
         var skippedReasons: [String] = []
 
         for item in selectedItems {
-            // 1. Re-verificación obligatoria contra SystemPathGuard justo antes de actuar.
             switch safetyValidator.validateDeletion(of: item.url) {
             case .blocked(let reason):
                 skippedReasons.append("\(item.title): protegido (\(reason)).")
@@ -70,18 +36,22 @@ public struct ExecuteCleanupUseCase: Sendable {
                 break
             }
 
-            // 2. Verificar si la aplicación dueña del caché se abrió mientras el usuario revisaba.
             if options.skipRunningApps,
                let bundleID = item.associatedBundleIdentifier,
                let activeName = runningApps[bundleID] {
-                skippedReasons.append("\(item.title): omitido porque \(activeName) está abierta en este momento.")
+                skippedReasons.append("\(item.title): omitido porque \(activeName) está abierta.")
                 continue
             }
 
-            approvedItems.append(item)
+            if safetyValidator.isInsideUserTrash(item.url) {
+                itemsAlreadyInTrash.append(item)
+            } else {
+                itemsToMoveToTrash.append(item)
+            }
         }
 
-        guard !approvedItems.isEmpty else {
+        let allApproved = itemsToMoveToTrash + itemsAlreadyInTrash
+        guard !allApproved.isEmpty else {
             return CleanupExecutionResult(
                 isDryRun: options.isDryRun,
                 cleanedItemIDs: [],
@@ -91,38 +61,77 @@ public struct ExecuteCleanupUseCase: Sendable {
             )
         }
 
-        // Modo Simulación (Dry Run): cero escrituras en disco.
         if options.isDryRun {
-            let simulatedBytes = approvedItems.reduce(0) { $0 + $1.allocatedBytes }
-            let simulatedIDs = Set(approvedItems.map(\.id))
+            let total = allApproved.reduce(0) { $0 + $1.allocatedBytes }
             return CleanupExecutionResult(
                 isDryRun: true,
-                cleanedItemIDs: simulatedIDs,
-                freedBytes: simulatedBytes,
+                cleanedItemIDs: Set(allApproved.map(\.id)),
+                freedBytes: total,
+                physicallyFreedBytes: total,
                 skippedReasons: skippedReasons,
                 failures: []
             )
         }
 
-        // Ejecución real: Trash-First Policy.
-        let urlsToTrash = approvedItems.map(\.url)
-        let batchResult = await trashService.moveToTrash(urls: urlsToTrash)
-        let trashedPathSet = Set(batchResult.trashedURLs.map { $0.standardizedFileURL.path })
-
         var cleanedIDs = Set<UUID>()
-        var freedBytes: Int64 = 0
+        var totalCleanedBytes: Int64 = 0
+        var physicallyFreed: Int64 = 0
+        var pendingTrashURLs: [URL] = []
+        var allFailures: [TrashItemFailure] = []
 
-        for item in approvedItems where trashedPathSet.contains(item.url.standardizedFileURL.path) {
-            cleanedIDs.insert(item.id)
-            freedBytes += item.allocatedBytes
+        if !itemsAlreadyInTrash.isEmpty {
+            let purgeResult = await trashService.permanentlyDeleteFromTrash(urls: itemsAlreadyInTrash.map(\.url))
+            let purgedSet = Set(purgeResult.trashedURLs.map { $0.standardizedFileURL.path })
+            for item in itemsAlreadyInTrash where purgedSet.contains(item.url.standardizedFileURL.path) {
+                cleanedIDs.insert(item.id)
+                totalCleanedBytes += item.allocatedBytes
+                physicallyFreed += item.allocatedBytes
+            }
+            allFailures.append(contentsOf: purgeResult.failures)
+        }
+
+        if !itemsToMoveToTrash.isEmpty {
+            let moveResult = await trashService.moveToTrash(urls: itemsToMoveToTrash.map(\.url))
+            let movedSet = Set(moveResult.trashedURLs.map { $0.standardizedFileURL.path })
+            var movedBytes: Int64 = 0
+
+            for item in itemsToMoveToTrash where movedSet.contains(item.url.standardizedFileURL.path) {
+                cleanedIDs.insert(item.id)
+                totalCleanedBytes += item.allocatedBytes
+                movedBytes += item.allocatedBytes
+            }
+            allFailures.append(contentsOf: moveResult.failures)
+
+            let resultingTrashURLs = moveResult.resultingTrashLocations
+            if options.freeSpaceImmediately && !resultingTrashURLs.isEmpty {
+                let emptyResult = await trashService.permanentlyDeleteFromTrash(urls: resultingTrashURLs)
+                if emptyResult.failures.isEmpty {
+                    physicallyFreed += movedBytes
+                } else {
+                    allFailures.append(contentsOf: emptyResult.failures)
+                }
+            } else {
+                pendingTrashURLs = resultingTrashURLs
+            }
         }
 
         return CleanupExecutionResult(
             isDryRun: false,
             cleanedItemIDs: cleanedIDs,
-            freedBytes: freedBytes,
+            freedBytes: totalCleanedBytes,
+            physicallyFreedBytes: physicallyFreed,
+            pendingTrashLocations: pendingTrashURLs,
             skippedReasons: skippedReasons,
-            failures: batchResult.failures
+            failures: allFailures
         )
+    }
+
+    /// Vacía exclusivamente los elementos que CleanOrbit acaba de enviar a la Papelera en la sesión actual.
+    public func purgePendingTrashItems(_ trashURLs: [URL], expectedBytes: Int64) async -> Int64 {
+        let verifiedTrashURLs = trashURLs.filter { safetyValidator.isInsideUserTrash($0) }
+        guard !verifiedTrashURLs.isEmpty else { return 0 }
+        let result = await trashService.permanentlyDeleteFromTrash(urls: verifiedTrashURLs)
+        guard !result.trashedURLs.isEmpty else { return 0 }
+        return expectedBytes
     }
 }

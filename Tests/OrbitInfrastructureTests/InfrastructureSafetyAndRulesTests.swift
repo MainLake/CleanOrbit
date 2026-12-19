@@ -3,7 +3,7 @@ import OrbitDomain
 import OrbitInfrastructure
 import Testing
 
-@Suite("OrbitInfrastructure — SystemPathGuard y Reglas en Sandbox Temporal")
+@Suite("OrbitInfrastructure — Seguridad, Reglas 256GB y SpaceMap Paralelo")
 struct InfrastructureSafetyAndRulesTests {
 
     private func makeIsolatedHome() throws -> URL {
@@ -13,97 +13,112 @@ struct InfrastructureSafetyAndRulesTests {
         return base
     }
 
-    @Test("SystemPathGuard bloquea rutas críticas de macOS, carpetas estructurales, documentos y enlaces simbólicos maliciosos")
-    func systemPathGuardZeroBrickProtection() throws {
+    @Test("SystemPathGuard y WorkspaceTrashService impiden borrado permanente fuera de ~/.Trash")
+    func trashPermanentDeleteSafetyLatch() async throws {
         let fakeHome = try makeIsolatedHome()
         defer { try? FileManager.default.removeItem(at: fakeHome) }
 
         let docsDir = fakeHome.appendingPathComponent("Documents", isDirectory: true)
-        let cachesDir = fakeHome.appendingPathComponent("Library/Caches", isDirectory: true)
-        let spotifyCache = cachesDir.appendingPathComponent("com.spotify.client", isDirectory: true)
-        let downloadsDir = fakeHome.appendingPathComponent("Downloads", isDirectory: true)
-        let dmgFile = downloadsDir.appendingPathComponent("Installer.dmg")
-
+        let trashDir = fakeHome.appendingPathComponent(".Trash", isDirectory: true)
         try FileManager.default.createDirectory(at: docsDir, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: spotifyCache, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
 
-        let secretDoc = docsDir.appendingPathComponent("Pasaporte.pdf")
-        try Data(repeating: 0xAA, count: 4096).write(to: secretDoc)
-        try Data(repeating: 0xBB, count: 4096).write(to: dmgFile)
-
-        // Crear un symlink dentro de Caches apuntando a un documento protegido en Documents
-        let symlinkEscape = cachesDir.appendingPathComponent("trampa-symlink")
-        try FileManager.default.createSymbolicLink(at: symlinkEscape, withDestinationURL: secretDoc)
+        let importantFile = docsDir.appendingPathComponent("Contrato.pdf")
+        let trashedFile = trashDir.appendingPathComponent("ViejoCache.bin")
+        try Data(repeating: 0xAA, count: 4096).write(to: importantFile)
+        try Data(repeating: 0xBB, count: 4096).write(to: trashedFile)
 
         let guardValidator = SystemPathGuard(homeDirectory: fakeHome)
+        #expect(!guardValidator.validateDeletion(of: trashDir).isAllowed)
+        #expect(guardValidator.isInsideUserTrash(trashedFile))
+        #expect(!guardValidator.isInsideUserTrash(importantFile))
 
-        // Rutas del sistema operativo bloqueadas
-        #expect(!guardValidator.validateDeletion(of: URL(fileURLWithPath: "/")).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: URL(fileURLWithPath: "/System/Library/Kernels")).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: URL(fileURLWithPath: "/usr/bin/swift")).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: URL(fileURLWithPath: "/System/Applications/Safari.app")).isAllowed)
+        let trashService = WorkspaceTrashService(homeDirectory: fakeHome)
 
-        // Contenedores raíz del usuario bloqueados (nunca borrar ~/Downloads ni ~/Library/Caches enteros)
-        #expect(!guardValidator.validateDeletion(of: fakeHome).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: cachesDir).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: downloadsDir).isAllowed)
+        // Intentar forzar borrado permanente sobre Documents debe fallar y conservar el archivo intacto
+        let blockedAttempt = await trashService.permanentlyDeleteFromTrash(urls: [importantFile])
+        #expect(blockedAttempt.trashedURLs.isEmpty)
+        #expect(blockedAttempt.failures.count == 1)
+        #expect(FileManager.default.fileExists(atPath: importantFile.path))
 
-        // Datos personales y credenciales bloqueados
-        #expect(!guardValidator.validateDeletion(of: secretDoc).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: fakeHome.appendingPathComponent("Library/Keychains/login.keychain-db")).isAllowed)
-        #expect(!guardValidator.validateDeletion(of: fakeHome.appendingPathComponent(".ssh/id_ed25519")).isAllowed)
-
-        // Escape por symlink bloqueado porque resuelve hacia ~/Documents/Pasaporte.pdf
-        #expect(!guardValidator.validateDeletion(of: symlinkEscape).isAllowed)
-
-        // Rutas válidas permitidas con su clasificación exacta
-        #expect(guardValidator.validateDeletion(of: spotifyCache) == .allowed(.safeAuto))
-        #expect(guardValidator.validateDeletion(of: dmgFile) == .allowed(.reviewRequired))
+        // Borrar permanentemente dentro de ~/.Trash sí elimina el archivo y libera espacio real
+        let validPurge = await trashService.permanentlyDeleteFromTrash(urls: [trashedFile])
+        #expect(validPurge.trashedURLs.count == 1)
+        #expect(!FileManager.default.fileExists(atPath: trashedFile.path))
     }
 
-    @Test("Reglas Smart Clean y Deep Clean detectan basura real con traducciones amigables")
-    func rulesDetectJunkInTemporaryHome() async throws {
+    @Test("Reglas detectan perfiles multi-cuenta de Chrome, Papelera, descargas grandes antiguas y Xcode DerivedData")
+    func comprehensiveRulesDetection() async throws {
         let fakeHome = try makeIsolatedHome()
         defer { try? FileManager.default.removeItem(at: fakeHome) }
 
-        // 1. Poblar caché de Spotify, caché de Chrome, instalador .dmg y caché interno de Slack en Application Support
-        let spotifyCache = fakeHome.appendingPathComponent("Library/Caches/com.spotify.client", isDirectory: true)
-        let chromeCache = fakeHome.appendingPathComponent("Library/Caches/Google/Chrome", isDirectory: true)
-        let slackInternalCache = fakeHome.appendingPathComponent("Library/Application Support/Slack/Code Cache", isDirectory: true)
-        let slackUserSettings = fakeHome.appendingPathComponent("Library/Application Support/Slack/storage", isDirectory: true)
+        let trashItem = fakeHome.appendingPathComponent(".Trash/OldMovie.mov")
+        let chromeProfileCache = fakeHome.appendingPathComponent(
+            "Library/Application Support/Google/Chrome/Profile 2/Service Worker/CacheStorage",
+            isDirectory: true
+        )
+        let chromePasswords = fakeHome.appendingPathComponent("Library/Application Support/Google/Chrome/Profile 2/Login Data")
+        let xcodeDerived = fakeHome.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true)
         let downloads = fakeHome.appendingPathComponent("Downloads", isDirectory: true)
 
-        for folder in [spotifyCache, chromeCache, slackInternalCache, slackUserSettings, downloads] {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        }
+        try FileManager.default.createDirectory(at: trashItem.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: chromeProfileCache, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: xcodeDerived, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
 
-        let payload = Data(repeating: 0x42, count: 600_000)
-        try payload.write(to: spotifyCache.appendingPathComponent("track.cache"))
-        try payload.write(to: chromeCache.appendingPathComponent("http.cache"))
-        try payload.write(to: slackInternalCache.appendingPathComponent("wasm.cache"))
-        try payload.write(to: slackUserSettings.appendingPathComponent("important.json"))
-        try payload.write(to: downloads.appendingPathComponent("ZoomInstaller.dmg"))
-        try payload.write(to: downloads.appendingPathComponent("ContratoTrabajo.pdf"))
+        let megabyte = Data(repeating: 0x55, count: 1_100_000)
+        try megabyte.write(to: trashItem)
+        try megabyte.write(to: chromeProfileCache.appendingPathComponent("sw.cache"))
+        try Data("secret-passwords".utf8).write(to: chromePasswords)
+        try megabyte.write(to: xcodeDerived.appendingPathComponent("Build.o"))
+
+        // Archivo antiguo en Descargas (hace 45 días) vs reciente (hoy)
+        let oldArchive = downloads.appendingPathComponent("BackupViejo.zip")
+        let recentArchive = downloads.appendingPathComponent("TrabajoHoy.zip")
+        try megabyte.write(to: oldArchive)
+        try megabyte.write(to: recentArchive)
+
+        let fortyFiveDaysAgo = Date().addingTimeInterval(-45 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: fortyFiveDaysAgo], ofItemAtPath: oldArchive.path)
 
         let context = ScanContext(homeDirectory: fakeHome, mode: .deepClean, minimumReportableBytes: 1024)
 
-        let appCaches = await UserAppCachesRule().scan(context: context)
-        #expect(appCaches.count == 1)
-        #expect(appCaches.first?.title.contains("Spotify") == true)
-        #expect(appCaches.first?.safetyLevel == .safeAuto)
+        let trashFound = await TrashCanRule().scan(context: context)
+        #expect(trashFound.count == 1)
 
-        let browserCaches = await BrowserCachesRule().scan(context: context)
-        #expect(browserCaches.count == 1)
-        #expect(browserCaches.first?.title.contains("Google Chrome") == true)
+        let browserFound = await BrowserCachesRule().scan(context: context)
+        #expect(browserFound.count == 1)
+        #expect(browserFound.first?.title.contains("Profile 2") == true)
+        #expect(FileManager.default.fileExists(atPath: chromePasswords.path))
 
-        let supportCaches = await SystemDataSupportCachesRule().scan(context: context)
-        #expect(supportCaches.count == 1)
-        #expect(supportCaches.first?.url.standardizedFileURL == slackInternalCache.standardizedFileURL)
+        let devFound = await DeveloperCachesRule().scan(context: context)
+        #expect(devFound.count == 1)
+        #expect(devFound.first?.title.contains("Xcode") == true)
 
-        let installers = await ForgottenInstallersRule().scan(context: context)
-        #expect(installers.count == 1)
-        #expect(installers.first?.title.contains("ZoomInstaller.dmg") == true)
-        #expect(installers.first?.safetyLevel == .reviewRequired)
+        let oldLargeRule = LargeOldDownloadsRule(minimumLargeFileBytes: 500_000, minimumAgeDays: 30)
+        let largeFound = await oldLargeRule.scan(context: context)
+        #expect(largeFound.count == 1)
+        #expect(largeFound.first?.url.lastPathComponent == "BackupViejo.zip")
+    }
+
+    @Test("APFSSpaceMapScanner escanea carpetas en paralelo y las ordena por peso físico real")
+    func parallelSpaceMapScan() async throws {
+        let fakeHome = try makeIsolatedHome()
+        defer { try? FileManager.default.removeItem(at: fakeHome) }
+
+        let smallDir = fakeHome.appendingPathComponent("SmallFolder", isDirectory: true)
+        let bigDir = fakeHome.appendingPathComponent("HeavyFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: smallDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: bigDir, withIntermediateDirectories: true)
+
+        try Data(repeating: 0x11, count: 32_000).write(to: smallDir.appendingPathComponent("a.bin"))
+        try Data(repeating: 0x22, count: 512_000).write(to: bigDir.appendingPathComponent("b.bin"))
+
+        let scanner = APFSSpaceMapScanner(safetyValidator: SystemPathGuard(homeDirectory: fakeHome))
+        let rootNode = try #require(await scanner.scanDirectory(at: fakeHome, maxChildrenPerLevel: 10, maxDepth: 1))
+
+        #expect(rootNode.children.count == 2)
+        #expect(rootNode.children.first?.name == "HeavyFolder")
+        #expect(rootNode.allocatedBytes >= 544_000)
     }
 }

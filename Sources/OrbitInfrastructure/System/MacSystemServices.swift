@@ -46,30 +46,68 @@ public struct MacDiskMetricsProvider: DiskMetricsProvider, Sendable {
     }
 }
 
-/// Servicio de Papelera nativa (Trash-First Policy).
+/// Servicio de Papelera nativa y liberación física restringida exclusivamente a ~/.Trash.
 public struct WorkspaceTrashService: TrashService, Sendable {
-    public init() {}
+    private let trashPrefix: String
+
+    public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        let homePath = homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        self.trashPrefix = homePath + "/.Trash/"
+    }
 
     public func moveToTrash(urls: [URL]) async -> TrashBatchResult {
         await Task.detached(priority: .userInitiated) {
-            var trashed: [URL] = []
+            var records: [TrashedItemRecord] = []
             var failures: [TrashItemFailure] = []
             let fm = FileManager.default
 
             for url in urls {
-                guard fm.fileExists(atPath: url.path) else {
-                    continue
-                }
+                guard fm.fileExists(atPath: url.path) else { continue }
                 do {
-                    try fm.trashItem(at: url, resultingItemURL: nil)
-                    trashed.append(url)
+                    var resultingNSURL: NSURL?
+                    try fm.trashItem(at: url, resultingItemURL: &resultingNSURL)
+                    records.append(
+                        TrashedItemRecord(
+                            originalURL: url,
+                            trashedURL: resultingNSURL as URL?
+                        )
+                    )
                 } catch let nsError as NSError {
-                    let friendly = Self.humanize(error: nsError)
-                    failures.append(TrashItemFailure(url: url, humanReason: friendly))
+                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError)))
                 }
             }
+            return TrashBatchResult(records: records, failures: failures)
+        }.value
+    }
 
-            return TrashBatchResult(trashedURLs: trashed, failures: failures)
+    public func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult {
+        let allowedPrefix = trashPrefix
+        return await Task.detached(priority: .userInitiated) {
+            var records: [TrashedItemRecord] = []
+            var failures: [TrashItemFailure] = []
+            let fm = FileManager.default
+
+            for url in urls {
+                let normalized = url.resolvingSymlinksInPath().standardizedFileURL.path
+                // Seguro físico inquebrantable: removeItem jamás puede ejecutarse fuera de ~/.Trash/
+                guard normalized.hasPrefix(allowedPrefix) else {
+                    failures.append(
+                        TrashItemFailure(
+                            url: url,
+                            humanReason: "Bloqueado por seguridad: el borrado permanente solo está permitido dentro de la Papelera."
+                        )
+                    )
+                    continue
+                }
+                guard fm.fileExists(atPath: normalized) else { continue }
+                do {
+                    try fm.removeItem(atPath: normalized)
+                    records.append(TrashedItemRecord(originalURL: url, trashedURL: nil))
+                } catch let nsError as NSError {
+                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError)))
+                }
+            }
+            return TrashBatchResult(records: records, failures: failures)
         }.value
     }
 
@@ -81,7 +119,7 @@ public struct WorkspaceTrashService: TrashService, Sendable {
     }
 }
 
-/// Proveedor de aplicaciones abiertas en este momento vía NSWorkspace.
+/// Proveedor y cierre amable de aplicaciones abiertas vía NSWorkspace.
 public struct WorkspaceRunningAppsProvider: RunningAppsProvider, Sendable {
     public init() {}
 
@@ -93,5 +131,26 @@ public struct WorkspaceRunningAppsProvider: RunningAppsProvider, Sendable {
             }
         }
         return mapping
+    }
+
+    public func terminateGracefully(bundleIdentifier: String) async -> Bool {
+        let matches = NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == bundleIdentifier
+        }
+        guard !matches.isEmpty else { return true }
+
+        for app in matches {
+            _ = app.terminate()
+        }
+
+        // Esperar hasta ~2.5s a que la app guarde su estado y cierre limpiamente
+        for _ in 0..<16 {
+            try? await Task.sleep(for: .milliseconds(160))
+            let stillOpen = NSWorkspace.shared.runningApplications.contains {
+                $0.bundleIdentifier == bundleIdentifier && !$0.isTerminated
+            }
+            if !stillOpen { return true }
+        }
+        return false
     }
 }
