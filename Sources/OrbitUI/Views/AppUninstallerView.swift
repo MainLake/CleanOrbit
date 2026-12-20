@@ -66,14 +66,25 @@ public struct AppUninstallerView: View {
             ),
             presenting: appPendingConfirmation
         ) { app in
-            Button("Enviar \(app.displayName) a la Papelera (\(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes)))", role: .destructive) {
-                Task { await viewModel.uninstallAppCompletely(app) }
+            if app.supportURLs.isEmpty {
+                Button("Enviar \(app.displayName) a la Papelera (\(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)))", role: .destructive) {
+                    Task { await viewModel.uninstall(app, removingData: false) }
+                }
+            } else {
+                Button("Quitar solo la app (\(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)))") {
+                    Task { await viewModel.uninstall(app, removingData: false) }
+                }
+                Button("Quitar la app y sus datos (\(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes)))", role: .destructive) {
+                    Task { await viewModel.uninstall(app, removingData: true) }
+                }
             }
             Button("Cancelar", role: .cancel) {}
         } message: { app in
-            Text(app.supportURLs.isEmpty
-                ? "«\(app.displayName)» irá a la Papelera. Puedes deshacerlo en Historial."
-                : "«\(app.displayName)» y sus datos (\(OrbitCountFormatter.string(app.supportURLs.count, "carpeta", "carpetas"))) irán a la Papelera. Puedes deshacerlo en Historial.")
+            if app.supportURLs.isEmpty {
+                Text("«\(app.displayName)» irá a la Papelera. Puedes deshacerlo en Historial.")
+            } else {
+                Text("«\(app.displayName)» ocupa \(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)) y sus datos ocupan \(OrbitByteFormatter.string(fromBytes: app.supportBytes)).\n\nLos datos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con ella. Si quitas solo la app, sus datos se quedan en tu Mac.\n\nLo que quites irá a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes.")
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// Datos que dejaron aplicaciones que ya no están instaladas.
 struct OrphanedLeftoversListView: View {
     let viewModel: UninstallerViewModel
+    @State private var isConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -14,7 +15,7 @@ struct OrphanedLeftoversListView: View {
                 Spacer()
                 if viewModel.selectedOrphansBytes > 0 {
                     Button {
-                        Task { await viewModel.cleanSelectedOrphans() }
+                        isConfirming = true
                     } label: {
                         Label("Enviar a la Papelera (\(OrbitByteFormatter.string(fromBytes: viewModel.selectedOrphansBytes)))", systemImage: "trash")
                     }
@@ -57,6 +58,13 @@ struct OrphanedLeftoversListView: View {
                     }
                 }
             }
+        }
+        .confirmationDialog("¿Enviar estos restos a la Papelera?", isPresented: $isConfirming) {
+            Button("Enviar a la Papelera", role: .destructive) { Task { await viewModel.cleanSelectedOrphans() } }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            let count = OrbitCountFormatter.string(viewModel.selectedOrphansCount, "elemento", "elementos")
+            Text("Has elegido \(count) (\(OrbitByteFormatter.string(fromBytes: viewModel.selectedOrphansBytes))).\n\nEstos restos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con esas aplicaciones.\n\nIrán a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes.")
         }
     }
 }
