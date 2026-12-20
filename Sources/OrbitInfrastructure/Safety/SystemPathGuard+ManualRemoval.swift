@@ -24,7 +24,7 @@ extension SystemPathGuard {
         if ProtectedPathCatalog.personalFolders.contains(where: { relative.hasPrefix($0 + "/") }) {
             return personalItemRemoval(url, relative: relative)
         }
-        return removalByGeneralRules(url)
+        return otherHomeItemRemoval(url, relative: relative)
     }
 
     /// Acepta solo un archivo o enlace situado directamente en una carpeta de comandos o de arranques.
@@ -47,6 +47,16 @@ extension SystemPathGuard {
         case .allowed: return .allowed
         case .blocked(let reason): return .blocked(reason: reason)
         }
+    }
+
+    /// Descargas, carpetas creadas por el usuario y demás: lo que no se reconoce como recuperable se avisa.
+    private func otherHomeItemRemoval(_ url: URL, relative: String) -> ManualRemoval {
+        let general = removalByGeneralRules(url)
+        let isLibrary = relative.hasPrefix("library/")
+        let isApp = relative.hasPrefix("applications/") && relative.hasSuffix(".app")
+        guard general.isAllowed, !isLibrary, !isApp,
+              ProjectArtifact.recognize(url, homeDirectory: homeDirectory) == nil else { return general }
+        return .personal(inICloud: Self.isInICloud(url))
     }
 
     private func hiddenItemRemoval(_ url: URL, relative: String) -> ManualRemoval {
@@ -85,8 +95,11 @@ extension SystemPathGuard {
         if Self.isInsidePackage(url, depth: components.count - 1) {
             return .blocked(reason: String(localized: "Forma parte de una app, fototeca o proyecto."))
         }
-        let isInICloud = (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
-        return .personal(inICloud: isInICloud)
+        return .personal(inICloud: Self.isInICloud(url))
+    }
+
+    private static func isInICloud(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
     }
 
     /// Comprueba las `depth` carpetas que contienen el elemento.
