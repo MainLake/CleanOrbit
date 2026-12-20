@@ -8,6 +8,7 @@ CleanOrbit es una app nativa de macOS, gratuita y de código abierto, para recup
 
 - No tiene suscripciones ni funciones de pago.
 - Solo se ejecuta cuando el usuario la abre. No instala procesos en segundo plano.
+- La única conexión a internet es la consulta de versiones nuevas en GitHub al abrirse. Se puede desactivar y no envía datos del usuario.
 - Está escrita para personas sin conocimientos técnicos. Cada elemento dice qué es, de qué app viene y qué pasa al borrarlo. Una ruta del sistema no basta como explicación.
 
 ## Seguridad de los archivos

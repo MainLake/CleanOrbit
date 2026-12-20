@@ -4,6 +4,8 @@
 
 CleanOrbit is a free, open source storage cleaner for macOS. It shows what is taking up space on your disk, explains what each item is for and helps you delete what you don't need. It is aimed mainly at Macs with 256 or 512 GB. It has no subscription or telemetry and leaves nothing running in the background.
 
+Its only internet connection is to let you know about new versions: when it opens, it checks the list of releases on GitHub. It sends none of your data, although GitHub sees your IP address, as any website you visit does. It doesn't download or install anything, and you can turn the check off in CleanOrbit's Settings (⌘,).
+
 ## Download
 
 Version 0.1.0 is an alpha. It works, but few people have tested it and it may have bugs. Back up your Mac before using it, and check the list before you clean.

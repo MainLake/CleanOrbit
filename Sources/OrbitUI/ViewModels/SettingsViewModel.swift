@@ -40,11 +40,29 @@ public final class SettingsViewModel {
         }
     }
 
+    /// Si se desactiva, el aviso que ya estuviera a la vista también desaparece.
+    public var isUpdateNoticeEnabled: Bool {
+        didSet {
+            guard isUpdateNoticeEnabled != oldValue else { return }
+            updateNoticeStore.isUpdateNoticeEnabled = isUpdateNoticeEnabled
+            if !isUpdateNoticeEnabled { onUpdateNoticeDisabled() }
+        }
+    }
+
     private let languageAtLaunch: AppLanguage?
     private let store: any LanguageStore
+    private let updateNoticeStore: any UpdateNoticeStore
+    private let onUpdateNoticeDisabled: @MainActor () -> Void
 
-    public init(store: any LanguageStore) {
+    public init(
+        store: any LanguageStore,
+        updateNoticeStore: any UpdateNoticeStore,
+        onUpdateNoticeDisabled: @escaping @MainActor () -> Void = {}
+    ) {
         self.store = store
+        self.updateNoticeStore = updateNoticeStore
+        self.onUpdateNoticeDisabled = onUpdateNoticeDisabled
+        isUpdateNoticeEnabled = updateNoticeStore.isUpdateNoticeEnabled
         let current = AppLanguage.matching(store.appLanguages)
         language = current
         languageAtLaunch = current
