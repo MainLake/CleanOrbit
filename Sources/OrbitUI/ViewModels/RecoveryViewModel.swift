@@ -133,7 +133,9 @@ public final class RecoveryViewModel {
                 cleanedItemIDs: Set(pendingTrash.map(\.id)),
                 freedBytes: pendingTrashBytes,
                 pendingTrashItems: pendingTrash.compactMap { item in
-                    item.trashedURL.map { PendingTrashItem(url: $0, allocatedBytes: item.allocatedBytes) }
+                    item.trashedURL.map {
+                        PendingTrashItem(url: $0, allocatedBytes: item.allocatedBytes, fileNumber: item.fileNumber)
+                    }
                 },
                 skippedReasons: [],
                 failures: []

@@ -16,6 +16,8 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
     public let runningAppName: String?
     /// Última vez que se usó, si se sabe.
     public let lastUsedAt: Date?
+    /// Número de archivo al analizarlo. Solo para lo que ya está en la Papelera: sin él no se borra para siempre.
+    public let trashedFileNumber: UInt64?
     public var isSelected: Bool
 
     public var isAppCurrentlyRunning: Bool {
@@ -36,6 +38,7 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
         associatedBundleIdentifier: String? = nil,
         runningAppName: String? = nil,
         lastUsedAt: Date? = nil,
+        trashedFileNumber: UInt64? = nil,
         isSelected: Bool? = nil
     ) {
         self.id = id
@@ -51,6 +54,7 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
         self.associatedBundleIdentifier = associatedBundleIdentifier
         self.runningAppName = runningAppName
         self.lastUsedAt = lastUsedAt
+        self.trashedFileNumber = trashedFileNumber
 
         if let explicitSelection = isSelected {
             self.isSelected = explicitSelection
@@ -75,6 +79,7 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
             associatedBundleIdentifier: bundleID ?? associatedBundleIdentifier,
             runningAppName: name,
             lastUsedAt: lastUsedAt,
+            trashedFileNumber: trashedFileNumber,
             isSelected: safetyLevel.isSelectedByDefault && name == nil
         )
     }

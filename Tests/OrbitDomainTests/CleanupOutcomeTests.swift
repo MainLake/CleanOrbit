@@ -22,8 +22,8 @@ private struct PartialTrash: TrashService {
         split(urls, failing: failingMoves) { URL(fileURLWithPath: "/tmp/o/.Trash/\($0.lastPathComponent)") }
     }
 
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult {
-        split(urls, failing: failingPurges) { _ in nil }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult {
+        split(targets.map(\.url), failing: failingPurges) { _ in nil }
     }
 
     private func split(_ urls: [URL], failing: Set<String>, destination: (URL) -> URL?) -> TrashBatchResult {

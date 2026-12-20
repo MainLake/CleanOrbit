@@ -1,6 +1,6 @@
 import Foundation
 import OrbitDomain
-import OrbitInfrastructure
+@testable import OrbitInfrastructure
 import Testing
 
 @Suite("OrbitInfrastructure — Seguridad, Reglas 256GB y SpaceMap Paralelo")
@@ -11,6 +11,10 @@ struct InfrastructureSafetyAndRulesTests {
             .appendingPathComponent("CleanOrbitTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
+    }
+
+    private func target(_ url: URL) -> TrashDeletionTarget {
+        TrashDeletionTarget(url: url, expectedFileNumber: WorkspaceTrashRestorer.fileNumber(atPath: url.path))
     }
 
     @Test("SystemPathGuard y WorkspaceTrashService impiden borrado permanente fuera de ~/.Trash")
@@ -36,13 +40,13 @@ struct InfrastructureSafetyAndRulesTests {
         let trashService = WorkspaceTrashService(homeDirectory: fakeHome)
 
         // Intentar forzar borrado permanente sobre Documents debe fallar y conservar el archivo intacto
-        let blockedAttempt = await trashService.permanentlyDeleteFromTrash(urls: [importantFile])
+        let blockedAttempt = await trashService.permanentlyDeleteFromTrash([target(importantFile)])
         #expect(blockedAttempt.trashedURLs.isEmpty)
         #expect(blockedAttempt.failures.count == 1)
         #expect(FileManager.default.fileExists(atPath: importantFile.path))
 
         // Borrar permanentemente dentro de ~/.Trash sí elimina el archivo y libera espacio real
-        let validPurge = await trashService.permanentlyDeleteFromTrash(urls: [trashedFile])
+        let validPurge = await trashService.permanentlyDeleteFromTrash([target(trashedFile)])
         #expect(validPurge.trashedURLs.count == 1)
         #expect(!FileManager.default.fileExists(atPath: trashedFile.path))
     }

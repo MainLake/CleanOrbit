@@ -11,7 +11,7 @@ private struct PermissiveValidator: PathSafetyValidator {
 
 private struct AcceptingTrash: TrashService {
     func moveToTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(trashedURLs: urls, failures: []) }
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
 }
 
 private actor CountingScanner: SpaceMapScanner {

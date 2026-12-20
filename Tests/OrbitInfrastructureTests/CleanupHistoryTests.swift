@@ -102,8 +102,20 @@ struct CleanupHistoryTests {
         try write("Library/Application Support/CleanOrbit/history.json", "no es json")
         let store = FileCleanupHistoryStore(homeDirectory: home)
         #expect(await store.load().isEmpty)
-        await store.save([])
+        try await store.save([])
         let files = try fm.contentsOfDirectory(atPath: home.appendingPathComponent("Library/Application Support/CleanOrbit").path)
         #expect(files.count == 2)
+    }
+    @Test("Si el historial no se puede escribir, el guardado falla en vez de callarlo")
+    func reportsWriteFailure() async throws {
+        defer { try? fm.removeItem(at: home) }
+        // Un archivo ocupa el lugar de la carpeta donde se guarda.
+        try write("Library/Application Support", "estorbo")
+        let store = FileCleanupHistoryStore(homeDirectory: home)
+        await #expect(throws: (any Error).self) { try await store.save([]) }
+
+        try fm.removeItem(at: home.appendingPathComponent("Library/Application Support"))
+        try await store.save([CleanupHistoryEntry(title: "Prueba", items: [])])
+        #expect(await store.load().map(\.title) == ["Prueba"])
     }
 }

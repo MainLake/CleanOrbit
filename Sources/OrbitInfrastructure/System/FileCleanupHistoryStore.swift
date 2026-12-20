@@ -19,10 +19,9 @@ public actor FileCleanupHistoryStore: CleanupHistoryStore {
         return []
     }
 
-    public func save(_ entries: [CleanupHistoryEntry]) {
+    public func save(_ entries: [CleanupHistoryEntry]) throws {
         let folder = fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(entries).write(to: fileURL, options: .atomic)
     }
 }

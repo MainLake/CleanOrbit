@@ -146,11 +146,16 @@ public final class CleanScanViewModel {
             skipRunningApps: true,
             allowPermanentDeletion: permanentDeletionConfirmed
         )
-        let result = await executeCleanupUseCase.execute(items: candidates, options: options)
+        // Cada elemento se registra en cuanto se limpia: si la app se cierra a mitad, lo ya movido se puede deshacer.
+        let entryID = UUID()
+        let entryTitle = title ?? mode.title
+        let result = await executeCleanupUseCase.execute(items: candidates, options: options) { [history] item in
+            await history?.append([item], to: entryID, title: entryTitle)
+        }
         lastCleanupResult = result
         undoMessage = nil
         lastCleanedItems = result.isDryRun ? [] : candidates.filter { result.cleanedItemIDs.contains($0.id) }
-        lastHistoryEntryID = await history?.record(title: title ?? mode.title, items: result.historyItems)
+        lastHistoryEntryID = history == nil || result.historyItems.isEmpty ? nil : entryID
 
         if !result.isDryRun && !result.cleanedItemIDs.isEmpty {
             var updated = current

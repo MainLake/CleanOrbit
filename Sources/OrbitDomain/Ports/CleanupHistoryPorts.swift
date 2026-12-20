@@ -3,7 +3,8 @@ import Foundation
 /// Guarda el historial en este Mac.
 public protocol CleanupHistoryStore: Sendable {
     func load() async -> [CleanupHistoryEntry]
-    func save(_ entries: [CleanupHistoryEntry]) async
+    /// Lanza un error si el historial no quedó guardado.
+    func save(_ entries: [CleanupHistoryEntry]) async throws
 }
 
 /// Devuelve a su sitio original lo que sigue en la Papelera.
