@@ -8,11 +8,21 @@ public actor CleanupHistoryUseCase {
 
     private let store: any CleanupHistoryStore
     private let restorer: any TrashRestorer
+    private let onSaveStateChanged: @Sendable (_ lastSaveFailed: Bool) async -> Void
     private var cachedEntries: [CleanupHistoryEntry]?
+    private var lastSave: Task<Void, Never>?
+    /// Si es true, lo último registrado solo está en memoria y se perderá al cerrar la app.
+    public private(set) var lastSaveFailed = false
 
-    public init(store: any CleanupHistoryStore, restorer: any TrashRestorer) {
+    /// `onSaveStateChanged` avisa cuando un guardado falla y cuando uno posterior lo arregla.
+    public init(
+        store: any CleanupHistoryStore,
+        restorer: any TrashRestorer,
+        onSaveStateChanged: @escaping @Sendable (_ lastSaveFailed: Bool) async -> Void = { _ in }
+    ) {
         self.store = store
         self.restorer = restorer
+        self.onSaveStateChanged = onSaveStateChanged
     }
 
     /// De la más reciente a la más antigua.
@@ -29,12 +39,24 @@ public actor CleanupHistoryUseCase {
     @discardableResult
     public func record(title: String, items: [CleanupHistoryItem]) async -> UUID? {
         guard !items.isEmpty else { return nil }
-        _ = await entries()
-        let entry = CleanupHistoryEntry(title: title, items: items)
-        let updated = Array(([entry] + (cachedEntries ?? [])).prefix(Self.maximumEntries))
-        cachedEntries = updated
-        await store.save(updated)
-        return entry.id
+        let entryID = UUID()
+        await append(items, to: entryID, title: title)
+        return entryID
+    }
+
+    /// Añade elementos a una limpieza en curso y los guarda al momento. La primera vez crea la entrada.
+    public func append(_ items: [CleanupHistoryItem], to entryID: UUID, title: String) async {
+        guard !items.isEmpty else { return }
+        var updated = await entries()
+        // Tras la espera manda lo que haya en memoria: otra llamada pudo registrar algo.
+        updated = cachedEntries ?? updated
+        if let index = updated.firstIndex(where: { $0.id == entryID }) {
+            updated[index].items += items
+        } else {
+            updated.insert(CleanupHistoryEntry(id: entryID, title: title, items: items), at: 0)
+        }
+        cachedEntries = Array(updated.prefix(Self.maximumEntries))
+        await save()
     }
 
     public func restorableItemIDs() async -> Set<UUID> {
@@ -60,7 +82,30 @@ public actor CleanupHistoryUseCase {
             updated[index].items[itemIndex].isRestored = true
         }
         cachedEntries = updated
-        await store.save(updated)
+        await save()
         return result
+    }
+
+    /// Los guardados van en fila para que uno antiguo no pise a otro más nuevo ni cambie el aviso.
+    private func save() async {
+        let previous = lastSave
+        let current = Task {
+            await previous?.value
+            await writeLatestEntries()
+        }
+        lastSave = current
+        await current.value
+    }
+
+    private func writeLatestEntries() async {
+        var failed = false
+        do {
+            try await store.save(cachedEntries ?? [])
+        } catch {
+            failed = true
+        }
+        guard failed != lastSaveFailed else { return }
+        lastSaveFailed = failed
+        await onSaveStateChanged(failed)
     }
 }

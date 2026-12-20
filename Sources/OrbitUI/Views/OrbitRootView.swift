@@ -12,6 +12,7 @@ public struct OrbitRootView: View {
     private let spaceMapViewModel: SpaceMapViewModel
     private let uninstallerViewModel: UninstallerViewModel
     private let historyViewModel: CleanupHistoryViewModel
+    private let historySaveStatus: HistorySaveStatusViewModel
 
     public init(
         shellViewModel: OrbitShellViewModel,
@@ -21,7 +22,8 @@ public struct OrbitRootView: View {
         deepCleanViewModel: CleanScanViewModel,
         spaceMapViewModel: SpaceMapViewModel,
         uninstallerViewModel: UninstallerViewModel,
-        historyViewModel: CleanupHistoryViewModel
+        historyViewModel: CleanupHistoryViewModel,
+        historySaveStatus: HistorySaveStatusViewModel
     ) {
         self.shellViewModel = shellViewModel
         self.onboardingViewModel = onboardingViewModel
@@ -31,6 +33,7 @@ public struct OrbitRootView: View {
         self.spaceMapViewModel = spaceMapViewModel
         self.uninstallerViewModel = uninstallerViewModel
         self.historyViewModel = historyViewModel
+        self.historySaveStatus = historySaveStatus
     }
 
     public var body: some View {
@@ -63,6 +66,11 @@ public struct OrbitRootView: View {
             VStack(spacing: 0) {
                 if !shellViewModel.hasFullDiskAccess && !shellViewModel.isPermissionBannerDismissed {
                     fullDiskAccessHelperBanner
+                }
+                if let warning = historySaveStatus.warning {
+                    FeedbackNoticeView(message: warning, isWarning: true)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
                 }
                 detailDestination
             }
