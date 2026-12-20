@@ -9,12 +9,17 @@ private final class MemoryLanguageStore: LanguageStore {
 }
 
 @MainActor
+private final class MemoryUpdateNoticeStore: UpdateNoticeStore {
+    var isUpdateNoticeEnabled = true
+}
+
+@MainActor
 @Suite("OrbitUI — Ajustes")
 struct SettingsViewModelTests {
     @Test("Elegir un idioma lo guarda y pide reabrir; volver al anterior ya no")
     func changesLanguage() {
         let store = MemoryLanguageStore()
-        let viewModel = SettingsViewModel(store: store)
+        let viewModel = SettingsViewModel(store: store, updateNoticeStore: MemoryUpdateNoticeStore())
         #expect(viewModel.language == nil && !viewModel.needsRelaunch)
 
         viewModel.language = .portuguese
@@ -29,7 +34,22 @@ struct SettingsViewModelTests {
     ])
     func readsSystemChoice(identifier: String, expected: AppLanguage?) {
         let store = MemoryLanguageStore([identifier, "en"])
-        #expect(SettingsViewModel(store: store).language == expected)
+        #expect(SettingsViewModel(store: store, updateNoticeStore: MemoryUpdateNoticeStore()).language == expected)
         #expect(store.appLanguages == [identifier, "en"])
+    }
+
+    @Test("El interruptor del aviso de versiones se guarda, y al apagarlo se oculta el aviso")
+    func togglesUpdateNotice() {
+        let store = MemoryUpdateNoticeStore()
+        var hidden = 0
+        let viewModel = SettingsViewModel(store: MemoryLanguageStore(), updateNoticeStore: store) { hidden += 1 }
+        #expect(viewModel.isUpdateNoticeEnabled)
+
+        viewModel.isUpdateNoticeEnabled = false
+        #expect(!store.isUpdateNoticeEnabled && hidden == 1)
+        #expect(!SettingsViewModel(store: MemoryLanguageStore(), updateNoticeStore: store).isUpdateNoticeEnabled)
+
+        viewModel.isUpdateNoticeEnabled = true
+        #expect(store.isUpdateNoticeEnabled && hidden == 1)
     }
 }

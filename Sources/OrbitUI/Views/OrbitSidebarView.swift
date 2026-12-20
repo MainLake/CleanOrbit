@@ -73,6 +73,7 @@ public final class OrbitShellViewModel {
 /// Barra lateral desacoplada con estado en vivo del almacenamiento APFS.
 struct OrbitSidebarView: View {
     @Bindable var shellViewModel: OrbitShellViewModel
+    @Environment(UpdateNoticeViewModel.self) private var updateNotice: UpdateNoticeViewModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -120,6 +121,12 @@ struct OrbitSidebarView: View {
                 .tag(section)
             }
             .listStyle(.sidebar)
+
+            if let updateNotice, let update = updateNotice.update {
+                UpdateNoticeView(update: update, onDismiss: updateNotice.dismiss)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, shellViewModel.diskOverview == nil ? 12 : 0)
+            }
 
             if let overview = shellViewModel.diskOverview {
                 DiskOverviewCardView(overview: overview)

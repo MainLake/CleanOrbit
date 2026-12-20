@@ -9,7 +9,7 @@ import SwiftUI
 final class AppCompositionRoot {
     let shellViewModel: OrbitShellViewModel
     let onboardingViewModel = OnboardingViewModel(store: UserDefaultsOnboardingStore())
-    let settingsViewModel = SettingsViewModel(store: UserDefaultsLanguageStore())
+    let updates = UpdateNoticeAssembly()
     let recoveryViewModel: RecoveryViewModel
     let smartCleanViewModel: CleanScanViewModel
     let deepCleanViewModel: CleanScanViewModel
@@ -146,6 +146,7 @@ struct CleanOrbitApp: App {
                 historyViewModel: container.historyViewModel,
                 historySaveStatus: container.historySaveStatus
             )
+            .updateNotice(container.updates.noticeViewModel)
         }
         .windowResizability(.contentMinSize)
         .commands {
@@ -163,7 +164,7 @@ struct CleanOrbitApp: App {
         }
 
         Settings {
-            OrbitSettingsView(viewModel: container.settingsViewModel)
+            OrbitSettingsView(viewModel: container.updates.settingsViewModel)
         }
     }
 }
