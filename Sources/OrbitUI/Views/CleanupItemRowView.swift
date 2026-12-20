@@ -25,6 +25,7 @@ public struct CleanupItemRowView: View {
                     .foregroundStyle(item.isSelected ? OrbitTheme.accentCyan : .secondary)
             }
             .buttonStyle(.plain)
+            .selectionAccessibility(item.title, isSelected: item.isSelected)
 
             AppIconBadgeView(
                 bundleIdentifier: item.associatedBundleIdentifier,
@@ -38,26 +39,34 @@ public struct CleanupItemRowView: View {
                     Text(item.title)
                         .font(.subheadline.weight(.semibold))
                     SafetyBadgeView(level: item.safetyLevel)
+                }
 
-                    if let activeApp = item.runningAppName {
-                        HStack(spacing: 6) {
-                            Label("\(activeApp) abierta", systemImage: "bolt.horizontal.circle.fill")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(OrbitTheme.reviewAmber)
-                            Button("Cerrar y marcar", action: onCloseRunningApp)
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
-                        }
+                // En su propia línea: junto al título no cabe en la ventana mínima.
+                if let activeApp = item.runningAppName {
+                    HStack(spacing: 6) {
+                        Label("\(activeApp) abierta", systemImage: "bolt.horizontal.circle.fill")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(OrbitTheme.reviewAmber)
+                        Button("Cerrar y marcar", action: onCloseRunningApp)
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
                     }
+                    .lineLimit(1)
                 }
 
                 Text(item.humanExplanation)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                if let lastUsedAt = item.lastUsedAt {
+                    Text("Último uso: \(lastUsedAt.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+
                 Text(item.consequenceNote)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
 
             Spacer()
@@ -74,6 +83,7 @@ public struct CleanupItemRowView: View {
                 }
                 .buttonStyle(.link)
                 .help(item.url.path)
+                .accessibilityLabel("Ver \(item.title) en Finder")
             }
         }
         .padding(10)

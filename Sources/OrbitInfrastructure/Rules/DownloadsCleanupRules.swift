@@ -4,7 +4,7 @@ import OrbitDomain
 /// Regla: Instaladores .dmg y .pkg olvidados en Descargas.
 public struct ForgottenInstallersRule: ScannerRule, Sendable {
     public let id = "orbit.rule.forgotten_installers"
-    public let displayName = "Instaladores olvidados en Descargas"
+    public let displayName = String(localized: "Instaladores olvidados en Descargas")
     public let category: CleanupCategory = .oldInstallers
     public let supportedModes: Set<ScanMode> = [.deepClean]
 
@@ -12,15 +12,9 @@ public struct ForgottenInstallersRule: ScannerRule, Sendable {
 
     public init() {}
 
-    public func scan(context: ScanContext) async -> [CleanupItem] {
+    public func scan(context: ScanContext) async throws -> [CleanupItem] {
         let downloadsURL = context.homeDirectory.appendingPathComponent("Downloads", isDirectory: true)
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: downloadsURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
+        let entries = try DirectoryReader.children(of: downloadsURL)
 
         var items: [CleanupItem] = []
         let now = Date()
@@ -36,17 +30,17 @@ public struct ForgottenInstallersRule: ScannerRule, Sendable {
             let ageNote: String
             if let modDate = footprint.latestModificationDate {
                 let days = max(0, Int(now.timeIntervalSince(modDate) / 86_400))
-                ageNote = days == 0 ? "Descargado hoy." : "Guardado en Descargas hace \(days) días."
+                ageNote = days == 0 ? String(localized: "Descargado hoy.") : String(localized: "En Descargas desde hace \(OrbitCountFormatter.string(days, "día", "días")).")
             } else {
-                ageNote = "Guardado en tu carpeta de Descargas."
+                ageNote = String(localized: "En tu carpeta Descargas.")
             }
 
             items.append(
                 CleanupItem(
                     ruleID: id,
-                    title: "Instalador: \(fileURL.lastPathComponent)",
-                    humanExplanation: "\(ageNote) Una vez instalada la app en Aplicaciones, el archivo .\(ext) original ya no hace falta.",
-                    consequenceNote: "Se enviará primero a la Papelera por si aún necesitas reinstalarlo.",
+                    title: String(localized: "Instalador: \(fileURL.lastPathComponent)"),
+                    humanExplanation: String(localized: "\(ageNote) Si ya instalaste la app, no necesitas el archivo .\(ext)."),
+                    consequenceNote: String(localized: "Irá a la Papelera."),
                     url: fileURL,
                     allocatedBytes: footprint.allocatedBytes,
                     fileCount: 1,
@@ -63,7 +57,7 @@ public struct ForgottenInstallersRule: ScannerRule, Sendable {
 /// Regla (Deep Clean): Archivos muy grandes y antiguos olvidados en Descargas (videos, zips, ISOs > 100 MB y > 30 días).
 public struct LargeOldDownloadsRule: ScannerRule, Sendable {
     public let id = "orbit.rule.large_old_downloads"
-    public let displayName = "Archivos pesados antiguos en Descargas"
+    public let displayName = String(localized: "Archivos grandes y antiguos en Descargas")
     public let category: CleanupCategory = .largeOldFiles
     public let supportedModes: Set<ScanMode> = [.deepClean]
 
@@ -75,15 +69,9 @@ public struct LargeOldDownloadsRule: ScannerRule, Sendable {
         self.minimumAgeDays = minimumAgeDays
     }
 
-    public func scan(context: ScanContext) async -> [CleanupItem] {
+    public func scan(context: ScanContext) async throws -> [CleanupItem] {
         let downloadsURL = context.homeDirectory.appendingPathComponent("Downloads", isDirectory: true)
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: downloadsURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
+        let entries = try DirectoryReader.children(of: downloadsURL)
 
         var items: [CleanupItem] = []
         let now = Date()
@@ -104,9 +92,9 @@ public struct LargeOldDownloadsRule: ScannerRule, Sendable {
             items.append(
                 CleanupItem(
                     ruleID: id,
-                    title: "Descarga antigua: \(fileURL.lastPathComponent)",
-                    humanExplanation: "Archivo pesado sin modificar desde hace \(ageDays) días en tu carpeta de Descargas.",
-                    consequenceNote: "Desmarcado por seguridad: márcalo solo si confirmas que ya no necesitas este archivo.",
+                    title: String(localized: "Descarga antigua: \(fileURL.lastPathComponent)"),
+                    humanExplanation: String(localized: "Sin cambios desde hace \(OrbitCountFormatter.string(ageDays, "día", "días"))."),
+                    consequenceNote: String(localized: "Comprueba que no lo necesitas antes de marcarlo."),
                     url: fileURL,
                     allocatedBytes: footprint.allocatedBytes,
                     fileCount: footprint.fileCount,

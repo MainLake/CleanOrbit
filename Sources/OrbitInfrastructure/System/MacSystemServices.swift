@@ -62,18 +62,22 @@ public struct WorkspaceTrashService: TrashService, Sendable {
             let fm = FileManager.default
 
             for url in urls {
-                guard fm.fileExists(atPath: url.path) else { continue }
+                // No sigue enlaces: un comando puede apuntar a una carpeta que ya se movió.
+                guard (try? fm.attributesOfItem(atPath: url.path)) != nil else { continue }
                 do {
                     var resultingNSURL: NSURL?
                     try fm.trashItem(at: url, resultingItemURL: &resultingNSURL)
                     records.append(
                         TrashedItemRecord(
                             originalURL: url,
-                            trashedURL: resultingNSURL as URL?
+                            trashedURL: resultingNSURL as URL?,
+                            fileNumber: (resultingNSURL as URL?).flatMap {
+                                WorkspaceTrashRestorer.fileNumber(atPath: $0.path)
+                            }
                         )
                     )
                 } catch let nsError as NSError {
-                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError)))
+                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError, url: url)))
                 }
             }
             return TrashBatchResult(records: records, failures: failures)
@@ -94,7 +98,7 @@ public struct WorkspaceTrashService: TrashService, Sendable {
                     failures.append(
                         TrashItemFailure(
                             url: url,
-                            humanReason: "Bloqueado por seguridad: el borrado permanente solo está permitido dentro de la Papelera."
+                            humanReason: String(localized: "Solo se puede borrar para siempre lo que está en la Papelera.")
                         )
                     )
                     continue
@@ -104,16 +108,24 @@ public struct WorkspaceTrashService: TrashService, Sendable {
                     try fm.removeItem(atPath: normalized)
                     records.append(TrashedItemRecord(originalURL: url, trashedURL: nil))
                 } catch let nsError as NSError {
-                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError)))
+                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError, url: url)))
                 }
             }
             return TrashBatchResult(records: records, failures: failures)
         }.value
     }
 
-    private static func humanize(error: NSError) -> String {
-        if error.domain == NSCocoaErrorDomain && error.code == NSFileWriteNoPermissionError {
-            return "macOS requiere activar 'Acceso total al disco' en Ajustes del Sistema para limpiar esta carpeta."
+    private static func humanize(error: NSError, url: URL) -> String {
+        let isPermissionError = error.domain == NSCocoaErrorDomain && error.code == NSFileWriteNoPermissionError
+        // Un elemento bloqueado también da "sin permiso", pero el Acceso total al disco no lo soluciona.
+        if (try? url.resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable == true {
+            return String(localized: "Está bloqueado: en Finder, elige Obtener información y desmarca «Bloqueado».")
+        }
+        if isPermissionError && url.pathComponents.contains("Library") {
+            return String(localized: "Para limpiar esta carpeta, activa el Acceso total al disco en Ajustes del Sistema.")
+        }
+        if isPermissionError {
+            return String(localized: "Tu usuario no tiene permiso para moverlo. Puede que sea del administrador del Mac.")
         }
         return error.localizedDescription
     }

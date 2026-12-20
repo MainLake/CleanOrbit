@@ -28,7 +28,23 @@ public enum FriendlyAppNameResolver {
         "com.apple.podcasts": "Apple Podcasts"
     ]
 
+    /// Carpetas de Application Support que no usan el bundle ID de su app (claves en minúsculas).
+    private static let bundleIDsByFolderName: [String: String] = [
+        "slack": "com.tinyspeck.slackmacgap",
+        "code": "com.microsoft.VSCode",
+        "cursor": "com.todesktop.230313mzl4w4u92",
+        "discord": "com.hnc.Discord",
+        "spotify": "com.spotify.client",
+        "notion": "notion.id",
+        "figma": "com.figma.Desktop",
+        "claude": "com.anthropic.claudefordesktop",
+        "zoom.us": "us.zoom.xos"
+    ]
+
     public static func friendlyName(forFolderName rawName: String) -> (name: String, bundleID: String?) {
+        if let bundleID = bundleIDsByFolderName[rawName.lowercased()], let known = knownIdentifiers[bundleID] {
+            return (known, bundleID)
+        }
         if let known = knownIdentifiers[rawName] {
             return (known, rawName)
         }

@@ -1,47 +1,67 @@
-# CleanOrbit 🪐
+# CleanOrbit
 
-**Limpieza inteligente, transparente y 100% Open Source para macOS.**
+[English](./README.en.md)
 
-CleanOrbit ayuda a cualquier usuario de Mac — especialmente en equipos con **256 GB o 512 GB** de almacenamiento — a recuperar gigabytes de archivos basura, entender en lenguaje humano qué está ocupando espacio y limpiar su sistema con total seguridad, **sin suscripciones, sin telemetría y sin procesos ocultos en segundo plano**.
+CleanOrbit es un limpiador de almacenamiento para macOS, gratuito y de código abierto. Muestra qué ocupa espacio en el disco, explica para qué sirve cada cosa y ayuda a borrar lo que sobra. Está pensado sobre todo para Macs de 256 o 512 GB. No tiene suscripción ni telemetría, y no deja procesos en segundo plano.
 
----
+## Descargar
 
-## ✨ Pilares de CleanOrbit
+La versión 0.1.0 es una alfa: funciona, pero la han probado pocas personas y puede tener fallos. Haz una copia de seguridad antes de usarla y revisa la lista antes de limpiar.
 
-- **Pensado para humanos, no solo para técnicos:** Traduce rutas oscuras del sistema (`~/Library/Caches`, `DiagnosticReports`, `Application Support`) en explicaciones claras sobre qué hace cada elemento y por qué es seguro limpiarlo.
-- **Seguridad *Zero-Brick*:** Guardián central inmutable (`SystemPathGuard`), respeto a aplicaciones abiertas, cálculo exacto de bloques físicos en APFS, exclusión automática de archivos sin descargar en iCloud y envío a la Papelera por defecto (*Trash-First*) con modo **Simulación (*Dry Run*)**.
-- **100% Nativo y Ultraligero:** Construido con **Swift 6** (*Strict Concurrency*) y **SwiftUI** moderno (`@Observable`), sin dependencias externas pesadas ni motores web embebidos.
-- **Clean Architecture Modular:** Separación estricta en `OrbitDomain`, `OrbitInfrastructure`, `OrbitUI` y `CleanOrbitApp` para facilitar el mantenimiento y las contribuciones de la comunidad.
+1. Descarga `CleanOrbit-0.1.0.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
+2. Ábrelo y arrastra CleanOrbit a Applications.
+3. Abre la app y sigue la bienvenida para dar el Acceso total al disco. Sin ese permiso, macOS oculta algunas carpetas.
 
----
+Necesita macOS 14 (Sonoma) o posterior y funciona en Macs con Apple Silicon o Intel. La app está firmada y notarizada por Apple.
 
-## 🧭 Módulos
+Si algo falla, [cuéntalo aquí](https://github.com/MainLake/CleanOrbit/issues/new/choose).
 
-1. **Smart Clean (1 Clic):** Escaneo rápido de basura 100% regenerable (cachés seguros de aplicaciones, registros antiguos, reportes de fallos, cachés de navegadores sin cerrar sesiones).
-2. **Deep Clean (Cazador de Datos del Sistema):** Inspección guiada de instaladores olvidados (`.dmg`, `.pkg`), datos pesados en `Application Support` y cachés de herramientas avanzadas.
-3. **Space Map:** Exploración visual rápida de las carpetas que más almacenamiento físico consumen.
-4. **Uninstaller & Leftovers:** Eliminación completa de aplicaciones y búsqueda de residuos huérfanos.
+## Qué hace
 
----
+- Limpieza rápida busca archivos que las apps vuelven a crear: cachés, registros antiguos e informes de fallos. También muestra lo que hay en la Papelera.
+- Limpieza profunda añade navegadores (sin cerrar sesiones), instaladores y archivos olvidados en Descargas, y cachés y proyectos de programación.
+- Recupera espacio usa ese mismo análisis y pregunta por un grupo de archivos en cada paso, del que más ocupa al que menos. Al final compara el espacio libre de antes y de ahora.
+- Mapa del disco enseña cuánto ocupa cada carpeta y permite enviar a la Papelera lo que elijas, de uno en uno.
+- Aplicaciones desinstala apps con sus datos, quita programas de terminal con sus comandos y su arranque automático, y encuentra restos de las apps que ya borraste.
+- Historial guarda cada limpieza en tu Mac y permite devolver los archivos a su sitio mientras sigan en la Papelera.
 
-## 🚀 Requisitos y Ejecución
+La primera vez que se abre, una bienvenida de tres pantallas explica cómo funciona y cómo dar el Acceso total al disco. Se puede volver a ver desde el menú Ayuda.
 
-- **macOS 14.0 (Sonoma)** o superior.
-- **Swift 6.0+** / Xcode 16+.
+## Qué pasa con los archivos
+
+Lo que limpias va a la Papelera. Para borrarlo del todo hay que confirmarlo aparte. Las fotos, los videos y los documentos no vienen marcados, y el modo simulación calcula el resultado sin mover archivos.
+
+`SystemPathGuard` bloquea macOS, las contraseñas y los datos internos de las apps antes de cualquier borrado. Tus documentos solo se pueden quitar de uno en uno y con confirmación. CleanOrbit tampoco limpia los datos de una app abierta ni los archivos de iCloud que no están descargados. Los tamaños se calculan con los bloques que cada archivo ocupa en APFS.
+
+## Idiomas
+
+La app está en español, inglés, portugués de Brasil, francés, alemán e italiano. Usa el idioma del Mac; para elegir otro, abre los Ajustes de CleanOrbit (⌘,).
+
+Si encuentras una traducción que suena mal, en [`CONTRIBUTING.md`](./CONTRIBUTING.md) se explica cómo corregirla.
+
+## Compilar
+
+Necesitas macOS 14 (Sonoma) o posterior y Xcode 16 o posterior, con Swift 6.
 
 ```bash
-# Ejecutar pruebas unitarias
+# Ejecutar las pruebas
 swift test
 
-# Abrir en Xcode directamente
+# Abrir el proyecto en Xcode
 open Package.swift
 
-# Construir el paquete nativo CleanOrbit.app en ./build/CleanOrbit.app
+# Crear ./build/CleanOrbit.app
 ./Scripts/build-app.sh
 ```
 
-Consulta [`CONTRACT.md`](./CONTRACT.md) para conocer las reglas de arquitectura y seguridad, y [`CONTRIBUTING.md`](./CONTRIBUTING.md) para sumar nuevas reglas de detección.
+Si abres el proyecto en Xcode, la app sale siempre en español, porque las traducciones se añaden al crear `CleanOrbit.app` con el script. El Acceso total al disco se pierde cada vez que compilas sin un certificado de firma; hay que volver a darlo.
 
-## 📄 Licencia
+## Código
 
-Distribuido bajo la licencia [MIT](./LICENSE).
+Está escrito en Swift 6 con concurrencia estricta y SwiftUI, sin dependencias externas. Se divide en cuatro módulos: `OrbitDomain` (reglas del negocio), `OrbitInfrastructure` (disco y sistema), `OrbitUI` (interfaz) y `CleanOrbitApp`, que une los otros tres.
+
+Las normas de arquitectura y seguridad están en [`CONTRACT.md`](./CONTRACT.md). Para añadir una regla de limpieza, consulta [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+## Licencia
+
+[MIT](./LICENSE)

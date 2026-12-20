@@ -2,8 +2,8 @@ import Foundation
 
 /// Caso de uso: Valida cada elemento, mueve a Papelera y opcionalmente libera bloques físicos en disco.
 public struct ExecuteCleanupUseCase: Sendable {
-    private let safetyValidator: any PathSafetyValidator
-    private let trashService: any TrashService
+    let safetyValidator: any PathSafetyValidator
+    let trashService: any TrashService
     private let runningAppsProvider: any RunningAppsProvider
 
     public init(
@@ -30,20 +30,23 @@ public struct ExecuteCleanupUseCase: Sendable {
         for item in selectedItems {
             switch safetyValidator.validateDeletion(of: item.url) {
             case .blocked(let reason):
-                skippedReasons.append("\(item.title): protegido (\(reason)).")
+                skippedReasons.append("\(item.title): \(reason)")
                 continue
             case .allowed:
                 break
             }
 
             if options.skipRunningApps,
-               let bundleID = item.associatedBundleIdentifier,
-               let activeName = runningApps[bundleID] {
-                skippedReasons.append("\(item.title): omitido porque \(activeName) está abierta.")
+               let active = RunningAppMatcher.match(item: item, runningApps: runningApps) {
+                skippedReasons.append(String(localized: "\(item.title): cierra \(active.name) para limpiarlo."))
                 continue
             }
 
             if safetyValidator.isInsideUserTrash(item.url) {
+                guard options.isDryRun || options.allowPermanentDeletion else {
+                    skippedReasons.append(String(localized: "\(item.title): falta confirmar que quieres borrarlo para siempre."))
+                    continue
+                }
                 itemsAlreadyInTrash.append(item)
             } else {
                 itemsToMoveToTrash.append(item)
@@ -76,8 +79,9 @@ public struct ExecuteCleanupUseCase: Sendable {
         var cleanedIDs = Set<UUID>()
         var totalCleanedBytes: Int64 = 0
         var physicallyFreed: Int64 = 0
-        var pendingTrashURLs: [URL] = []
+        var pendingTrash: [PendingTrashItem] = []
         var allFailures: [TrashItemFailure] = []
+        var historyItems: [CleanupHistoryItem] = []
 
         if !itemsAlreadyInTrash.isEmpty {
             let purgeResult = await trashService.permanentlyDeleteFromTrash(urls: itemsAlreadyInTrash.map(\.url))
@@ -86,52 +90,45 @@ public struct ExecuteCleanupUseCase: Sendable {
                 cleanedIDs.insert(item.id)
                 totalCleanedBytes += item.allocatedBytes
                 physicallyFreed += item.allocatedBytes
+                let record = TrashedItemRecord(originalURL: item.url, trashedURL: nil)
+                historyItems.append(
+                    CleanupHistoryItem(id: item.id, title: item.title, record: record, allocatedBytes: item.allocatedBytes)
+                )
             }
             allFailures.append(contentsOf: purgeResult.failures)
         }
 
         if !itemsToMoveToTrash.isEmpty {
             let moveResult = await trashService.moveToTrash(urls: itemsToMoveToTrash.map(\.url))
-            let movedSet = Set(moveResult.trashedURLs.map { $0.standardizedFileURL.path })
-            var movedBytes: Int64 = 0
+            let recordsByPath = Dictionary(
+                moveResult.records.map { ($0.originalURL.standardizedFileURL.path, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
 
-            for item in itemsToMoveToTrash where movedSet.contains(item.url.standardizedFileURL.path) {
+            for item in itemsToMoveToTrash {
+                guard let record = recordsByPath[item.url.standardizedFileURL.path] else { continue }
                 cleanedIDs.insert(item.id)
                 totalCleanedBytes += item.allocatedBytes
-                movedBytes += item.allocatedBytes
+                historyItems.append(
+                    CleanupHistoryItem(id: item.id, title: item.title, record: record, allocatedBytes: item.allocatedBytes)
+                )
+                if let trashURL = record.trashedURL {
+                    pendingTrash.append(PendingTrashItem(url: trashURL, allocatedBytes: item.allocatedBytes))
+                }
             }
             allFailures.append(contentsOf: moveResult.failures)
-
-            let resultingTrashURLs = moveResult.resultingTrashLocations
-            if options.freeSpaceImmediately && !resultingTrashURLs.isEmpty {
-                let emptyResult = await trashService.permanentlyDeleteFromTrash(urls: resultingTrashURLs)
-                if emptyResult.failures.isEmpty {
-                    physicallyFreed += movedBytes
-                } else {
-                    allFailures.append(contentsOf: emptyResult.failures)
-                }
-            } else {
-                pendingTrashURLs = resultingTrashURLs
-            }
         }
 
-        return CleanupExecutionResult(
+        let result = CleanupExecutionResult(
             isDryRun: false,
             cleanedItemIDs: cleanedIDs,
             freedBytes: totalCleanedBytes,
             physicallyFreedBytes: physicallyFreed,
-            pendingTrashLocations: pendingTrashURLs,
+            pendingTrashItems: pendingTrash,
             skippedReasons: skippedReasons,
-            failures: allFailures
+            failures: allFailures,
+            historyItems: historyItems
         )
-    }
-
-    /// Vacía exclusivamente los elementos que CleanOrbit acaba de enviar a la Papelera en la sesión actual.
-    public func purgePendingTrashItems(_ trashURLs: [URL], expectedBytes: Int64) async -> Int64 {
-        let verifiedTrashURLs = trashURLs.filter { safetyValidator.isInsideUserTrash($0) }
-        guard !verifiedTrashURLs.isEmpty else { return 0 }
-        let result = await trashService.permanentlyDeleteFromTrash(urls: verifiedTrashURLs)
-        guard !result.trashedURLs.isEmpty else { return 0 }
-        return expectedBytes
+        return options.freeSpaceImmediately ? await purgePendingTrash(from: result) : result
     }
 }

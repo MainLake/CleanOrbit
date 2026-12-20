@@ -2,33 +2,45 @@ import Foundation
 import Observation
 import OrbitDomain
 
-/// ViewModel para el explorador visual Space Map con cancelación cooperativa.
+/// ViewModel para el mapa del disco con cancelación cooperativa.
 @MainActor
 @Observable
 public final class SpaceMapViewModel {
-    public private(set) var currentRootNode: SpaceNode?
+    public private(set) var currentRootNode: SpaceNode? {
+        didSet { refreshRemovals() }
+    }
+    /// Qué se puede quitar de la carpeta actual. Se calcula fuera del hilo principal.
+    public private(set) var removals: [URL: ManualRemoval] = [:]
     public private(set) var breadcrumbs: [URL] = []
     public private(set) var isLoading = false
     public private(set) var statusBanner: String?
+    /// Fracción analizada de la carpeta actual (0...1).
+    public private(set) var loadProgress: Double = 0
 
     private let scanner: any SpaceMapScanner
     private let safetyValidator: any PathSafetyValidator
     private let trashService: any TrashService
     private let homeDirectory: URL
+    private let history: CleanupHistoryUseCase?
     private let onStorageChanged: @MainActor () async -> Void
     private var navigationTask: Task<Void, Never>?
+    private var navigationID = UUID()
+    private var removalsTask: Task<Void, Never>?
+    private var index = SpaceMapIndex()
 
     public init(
         scanner: any SpaceMapScanner,
         safetyValidator: any PathSafetyValidator,
         trashService: any TrashService,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        history: CleanupHistoryUseCase? = nil,
         onStorageChanged: @escaping @MainActor () async -> Void = {}
     ) {
         self.scanner = scanner
         self.safetyValidator = safetyValidator
         self.trashService = trashService
         self.homeDirectory = homeDirectory
+        self.history = history
         self.onStorageChanged = onStorageChanged
     }
 
@@ -37,10 +49,25 @@ public final class SpaceMapViewModel {
         navigate(to: homeDirectory, resetBreadcrumbs: true)
     }
 
-    public func navigate(to directoryURL: URL, resetBreadcrumbs: Bool = false) {
+    public var canGoUp: Bool { breadcrumbs.count > 1 }
+
+    public func goUp() {
+        guard canGoUp else { return }
+        navigate(to: breadcrumbs[breadcrumbs.count - 2])
+    }
+
+    /// Vuelve a medir solo la carpeta actual.
+    public func remeasureCurrentFolder() {
+        guard let current = breadcrumbs.last else { return }
+        navigate(to: current, forceMeasure: true)
+    }
+
+    /// Una carpeta ya medida se abre al instante; las demás se miden una sola vez.
+    public func navigate(to directoryURL: URL, resetBreadcrumbs: Bool = false, forceMeasure: Bool = false) {
         navigationTask?.cancel()
-        isLoading = true
         statusBanner = nil
+        let currentID = UUID()
+        navigationID = currentID
 
         if resetBreadcrumbs {
             breadcrumbs = [directoryURL]
@@ -50,129 +77,78 @@ public final class SpaceMapViewModel {
             breadcrumbs.append(directoryURL)
         }
 
+        if !forceMeasure, let known = index.node(at: directoryURL) {
+            currentRootNode = known
+            isLoading = false
+            return
+        }
+
+        isLoading = true
+        loadProgress = 0
         let activeScanner = scanner
+        let onProgress: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor in self?.updateProgress(fraction, for: currentID) }
+        }
         navigationTask = Task {
-            let node = await activeScanner.scanDirectory(at: directoryURL, maxChildrenPerLevel: 16, maxDepth: 1)
+            let node = await activeScanner.scanDirectory(at: directoryURL, maxChildrenPerLevel: 40, onProgress: onProgress)
             guard !Task.isCancelled else { return }
-            currentRootNode = node
+            if let node {
+                index.insert(node)
+                currentRootNode = index.node(at: directoryURL) ?? node
+            } else {
+                currentRootNode = nil
+                statusBanner = String(localized: "macOS bloqueó esta carpeta. Activa el Acceso total al disco para verla.")
+            }
             isLoading = false
         }
     }
 
+    /// Vuelve a medir la carpeta actual si ya se había abierto.
+    public func reloadIfLoaded() {
+        guard currentRootNode != nil else { return }
+        index = SpaceMapIndex()
+        remeasureCurrentFolder()
+    }
+
+    /// Ignora avisos tardíos de una carpeta que el usuario ya abandonó.
+    private func updateProgress(_ fraction: Double, for id: UUID) {
+        guard id == navigationID, isLoading else { return }
+        loadProgress = max(loadProgress, fraction)
+    }
+
+    private func refreshRemovals() {
+        removalsTask?.cancel()
+        let urls = currentRootNode?.children.map(\.url) ?? []
+        let validator = safetyValidator
+        removalsTask = Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                Dictionary(urls.map { ($0, validator.manualRemoval(of: $0)) }, uniquingKeysWith: { first, _ in first })
+            }.value
+            if !Task.isCancelled { removals = result }
+        }
+    }
+
     public func moveNodeToTrash(_ node: SpaceNode) async {
-        switch safetyValidator.validateDeletion(of: node.url) {
-        case .blocked(let reason):
-            statusBanner = "Protegido: \(reason)."
+        let validator = safetyValidator
+        let removal = await Task.detached { validator.manualRemoval(of: node.url) }.value
+        if case .blocked(let reason) = removal {
+            statusBanner = reason
             return
-        case .allowed:
-            break
         }
 
         let result = await trashService.moveToTrash(urls: [node.url])
-        if !result.trashedURLs.isEmpty {
-            statusBanner = "'\(node.name)' se movió a la Papelera (\(OrbitByteFormatter.string(fromBytes: node.allocatedBytes)))."
+        if let record = result.records.first {
+            let item = CleanupHistoryItem(title: node.name, record: record, allocatedBytes: node.allocatedBytes)
+            await history?.record(title: String(localized: "Mapa del disco: \(node.name)"), items: [item])
             await onStorageChanged()
-            if let currentURL = breadcrumbs.last {
-                navigate(to: currentURL)
+            index.remove(node.url)
+            // Si mientras tanto se abrió otra carpeta, su medición ya está en marcha.
+            if !isLoading, let currentURL = breadcrumbs.last, let updated = index.node(at: currentURL) {
+                currentRootNode = updated
             }
+            statusBanner = String(localized: "«\(node.name)» está en la Papelera (\(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))). Puedes deshacerlo en Historial.")
         } else if let failure = result.failures.first {
             statusBanner = failure.humanReason
-        }
-    }
-}
-
-/// ViewModel para el Desinstalador Completo y Cazador de Huérfanos.
-@MainActor
-@Observable
-public final class UninstallerViewModel {
-    public private(set) var apps: [InstalledAppRecord] = []
-    public private(set) var orphanedLeftovers: [OrphanedLeftover] = []
-    public private(set) var isLoading = false
-    public private(set) var feedbackMessage: String?
-    public var searchQuery = ""
-
-    private let inventoryScanner: any AppInventoryScanner
-    private let safetyValidator: any PathSafetyValidator
-    private let trashService: any TrashService
-    private let runningAppsProvider: any RunningAppsProvider
-    private let onStorageChanged: @MainActor () async -> Void
-
-    public init(
-        inventoryScanner: any AppInventoryScanner,
-        safetyValidator: any PathSafetyValidator,
-        trashService: any TrashService,
-        runningAppsProvider: any RunningAppsProvider,
-        onStorageChanged: @escaping @MainActor () async -> Void = {}
-    ) {
-        self.inventoryScanner = inventoryScanner
-        self.safetyValidator = safetyValidator
-        self.trashService = trashService
-        self.runningAppsProvider = runningAppsProvider
-        self.onStorageChanged = onStorageChanged
-    }
-
-    public var filteredApps: [InstalledAppRecord] {
-        guard !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty else { return apps }
-        let q = searchQuery.lowercased()
-        return apps.filter {
-            $0.displayName.lowercased().contains(q) || $0.bundleIdentifier.lowercased().contains(q)
-        }
-    }
-
-    public var selectedOrphansBytes: Int64 {
-        orphanedLeftovers.filter(\.isSelected).reduce(0) { $0 + $1.allocatedBytes }
-    }
-
-    public func refreshInventory() async {
-        guard !isLoading else { return }
-        isLoading = true
-        feedbackMessage = nil
-        let report = await inventoryScanner.scanInventory()
-        apps = report.apps
-        orphanedLeftovers = report.orphanedLeftovers
-        isLoading = false
-    }
-
-    public func closeAppGracefully(_ app: InstalledAppRecord) async {
-        let closed = await runningAppsProvider.terminateGracefully(bundleIdentifier: app.bundleIdentifier)
-        if closed {
-            await refreshInventory()
-            feedbackMessage = "'\(app.displayName)' se cerró correctamente. Ya puedes desinstalarla."
-        } else {
-            feedbackMessage = "No se pudo cerrar '\(app.displayName)'. Revisa si tiene documentos sin guardar."
-        }
-    }
-
-    public func toggleOrphan(_ id: UUID) {
-        guard let idx = orphanedLeftovers.firstIndex(where: { $0.id == id }) else { return }
-        orphanedLeftovers[idx].isSelected.toggle()
-    }
-
-    public func cleanSelectedOrphans() async {
-        let chosen = orphanedLeftovers.filter(\.isSelected)
-        let allowedURLs = chosen.map(\.url).filter { safetyValidator.validateDeletion(of: $0).isAllowed }
-        guard !allowedURLs.isEmpty else { return }
-
-        let result = await trashService.moveToTrash(urls: allowedURLs)
-        let trashedSet = Set(result.trashedURLs.map { $0.standardizedFileURL.path })
-        let freed = chosen.filter { trashedSet.contains($0.url.standardizedFileURL.path) }.reduce(Int64(0)) { $0 + $1.allocatedBytes }
-
-        orphanedLeftovers.removeAll { trashedSet.contains($0.url.standardizedFileURL.path) }
-        feedbackMessage = "Se enviaron \(result.trashedURLs.count) residuos huérfanos a la Papelera (\(OrbitByteFormatter.string(fromBytes: freed)))."
-        await onStorageChanged()
-    }
-
-    public func uninstallAppCompletely(_ app: InstalledAppRecord) async {
-        guard !app.isSystemOrProtected, !app.isCurrentlyRunning else { return }
-        let safeURLs = ([app.bundleURL] + app.supportURLs).filter { safetyValidator.validateDeletion(of: $0).isAllowed }
-        let result = await trashService.moveToTrash(urls: safeURLs)
-
-        if result.trashedURLs.contains(where: { $0.standardizedFileURL.path == app.bundleURL.standardizedFileURL.path }) {
-            apps.removeAll { $0.id == app.id }
-            feedbackMessage = "'\(app.displayName)' y sus archivos ocultos se movieron a la Papelera (\(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes)))."
-            await onStorageChanged()
-        } else if let firstError = result.failures.first {
-            feedbackMessage = firstError.humanReason
         }
     }
 }

@@ -2,9 +2,10 @@ import AppKit
 import OrbitDomain
 import SwiftUI
 
-/// Explorador visual interactivo Space Map con mosaico proporcional y lista navegable.
+/// Mapa del disco con mosaico proporcional y lista navegable.
 public struct SpaceMapView: View {
     private var viewModel: SpaceMapViewModel
+    @State private var nodePendingTrash: SpaceNode?
 
     public init(viewModel: SpaceMapViewModel) {
         self.viewModel = viewModel
@@ -27,8 +28,14 @@ public struct SpaceMapView: View {
                 HStack {
                     Spacer()
                     VStack(spacing: 10) {
-                        ProgressView()
-                        Text("Analizando carpetas en paralelo en APFS...")
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.primary.opacity(0.07))
+                            Capsule().fill(OrbitTheme.orbitGradient).frame(width: 260 * viewModel.loadProgress)
+                        }
+                        .frame(width: 260, height: 6)
+                        .accessibilityHidden(true)
+                        Text("Midiendo tus carpetas: \(Int(viewModel.loadProgress * 100)) %")
+                            .monospacedDigit()
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -44,27 +51,50 @@ public struct SpaceMapView: View {
                     )
                 }
 
+                if !root.unreadableChildNames.isEmpty {
+                    Text("macOS bloqueó estas carpetas y no están en el total: \(root.unreadableChildNames.joined(separator: ", ")).")
+                        .font(.caption)
+                        .foregroundStyle(OrbitTheme.reviewAmber)
+                }
+
                 ScrollView {
-                    VStack(spacing: 10) {
+                    LazyVStack(spacing: 10) {
                         ForEach(root.children) { child in
                             SpaceNodeRowView(
                                 node: child,
                                 parentTotalBytes: max(1, root.allocatedBytes),
+                                removal: viewModel.removals[child.url],
                                 onDrillDown: { if child.isDirectory { viewModel.navigate(to: child.url) } },
-                                onMoveToTrash: { Task { await viewModel.moveNodeToTrash(child) } }
+                                onMoveToTrash: { nodePendingTrash = child }
                             )
                         }
                     }
                     .padding(.bottom, 16)
                 }
+                .id(root.url)
             } else {
                 Spacer()
             }
         }
         .padding(24)
-        .navigationTitle("Space Map")
+        .navigationTitle("Mapa del disco")
         .onAppear {
             viewModel.loadInitialHome()
+        }
+        .confirmationDialog(
+            "¿Enviar a la Papelera?",
+            isPresented: Binding(
+                get: { nodePendingTrash != nil },
+                set: { if !$0 { nodePendingTrash = nil } }
+            ),
+            presenting: nodePendingTrash
+        ) { node in
+            Button("Enviar «\(node.displayName)» a la Papelera", role: .destructive) {
+                Task { await viewModel.moveNodeToTrash(node) }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { node in
+            SpaceRemovalMessage(node: node, removal: viewModel.removals[node.url])
         }
     }
 
@@ -72,33 +102,48 @@ public struct SpaceMapView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Mapa Visual de Almacenamiento")
+                    Text("Mapa del disco")
                         .font(.system(size: 24, weight: .bold, design: .rounded))
-                    Text("Explora visualmente dónde están tus gigabytes. Tus documentos y fotos están protegidos contra borrado accidental.")
+                    Text("Abre una carpeta para ver qué contiene. Lo que quites va a la Papelera.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(action: chooseCustomFolder) {
-                    Label("Elegir carpeta...", systemImage: "folder.badge.gearshape")
+                    Label("Elegir carpeta…", systemImage: "folder")
                 }
                 .buttonStyle(.bordered)
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(viewModel.breadcrumbs.enumerated()), id: \.element) { idx, crumbURL in
-                        if idx > 0 {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                        Button(crumbURL.lastPathComponent.isEmpty ? "Disco" : crumbURL.lastPathComponent) {
-                            viewModel.navigate(to: crumbURL)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+            HStack(spacing: 8) {
+                Button("Subir", systemImage: "chevron.left", action: viewModel.goUp)
+                    .disabled(!viewModel.canGoUp)
+                    .keyboardShortcut("[", modifiers: .command)
+                    .help("Volver a la carpeta anterior (⌘[)")
+                breadcrumbBar
+                Button("Volver a medir", systemImage: "arrow.clockwise", action: viewModel.remeasureCurrentFolder)
+                    .labelStyle(.iconOnly)
+                    .disabled(viewModel.isLoading)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .help("Volver a medir esta carpeta (⌘R)")
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private var breadcrumbBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(viewModel.breadcrumbs.enumerated()), id: \.element) { idx, crumbURL in
+                    if idx > 0 {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                     }
+                    Button(HomeFolderName.display(for: crumbURL, home: SpaceNode.home)) {
+                        viewModel.navigate(to: crumbURL)
+                    }
+                    .buttonStyle(.bordered)
                 }
             }
         }
@@ -109,63 +154,9 @@ public struct SpaceMapView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Analizar carpeta"
+        panel.prompt = String(localized: "Analizar carpeta")
         if panel.runModal() == .OK, let url = panel.url {
             viewModel.navigate(to: url, resetBreadcrumbs: true)
         }
-    }
-}
-
-private struct SpaceNodeRowView: View {
-    let node: SpaceNode
-    let parentTotalBytes: Int64
-    let onDrillDown: () -> Void
-    let onMoveToTrash: () -> Void
-
-    var body: some View {
-        let fraction = min(1.0, max(0.02, Double(node.allocatedBytes) / Double(parentTotalBytes)))
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                AppIconBadgeView(fileURL: node.url, fallbackSymbol: node.isDirectory ? "folder.fill" : "doc.fill", size: 28)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(node.name).font(.subheadline.weight(.semibold))
-                        SafetyBadgeView(level: node.safetyLevel)
-                    }
-                    if let hint = node.humanHint {
-                        Text(hint).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Text(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))
-                    .font(.system(.callout, design: .rounded, weight: .bold))
-
-                Button { OrbitDesktopActions.revealInFinder(node.url) } label: {
-                    Image(systemName: "magnifyingglass.circle")
-                }
-                .buttonStyle(.borderless)
-                .help("Mostrar en Finder")
-
-                if node.safetyLevel != .protected {
-                    Button(role: .destructive, action: onMoveToTrash) { Image(systemName: "trash") }
-                        .buttonStyle(.borderless)
-                        .help("Enviar a la Papelera")
-                }
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.07))
-                    Capsule().fill(OrbitTheme.orbitGradient).frame(width: geo.size.width * fraction)
-                }
-            }
-            .frame(height: 5)
-        }
-        .padding(12)
-        .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture { if node.isDirectory { onDrillDown() } }
     }
 }

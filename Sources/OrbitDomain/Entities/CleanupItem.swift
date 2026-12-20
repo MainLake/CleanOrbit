@@ -14,6 +14,8 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
     public let safetyLevel: SafetyLevel
     public let associatedBundleIdentifier: String?
     public let runningAppName: String?
+    /// Última vez que se usó, si se sabe.
+    public let lastUsedAt: Date?
     public var isSelected: Bool
 
     public var isAppCurrentlyRunning: Bool {
@@ -33,6 +35,7 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
         safetyLevel: SafetyLevel,
         associatedBundleIdentifier: String? = nil,
         runningAppName: String? = nil,
+        lastUsedAt: Date? = nil,
         isSelected: Bool? = nil
     ) {
         self.id = id
@@ -47,6 +50,7 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
         self.safetyLevel = safetyLevel
         self.associatedBundleIdentifier = associatedBundleIdentifier
         self.runningAppName = runningAppName
+        self.lastUsedAt = lastUsedAt
 
         if let explicitSelection = isSelected {
             self.isSelected = explicitSelection
@@ -56,7 +60,7 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
         }
     }
 
-    public func withRunningApp(name: String?) -> CleanupItem {
+    public func withRunningApp(name: String?, bundleID: String? = nil) -> CleanupItem {
         CleanupItem(
             id: id,
             ruleID: ruleID,
@@ -68,8 +72,9 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
             fileCount: fileCount,
             category: category,
             safetyLevel: safetyLevel,
-            associatedBundleIdentifier: associatedBundleIdentifier,
+            associatedBundleIdentifier: bundleID ?? associatedBundleIdentifier,
             runningAppName: name,
+            lastUsedAt: lastUsedAt,
             isSelected: safetyLevel.isSelectedByDefault && name == nil
         )
     }
@@ -81,17 +86,21 @@ public struct ScanReport: Sendable, Equatable {
     public let scannedAt: Date
     public let durationSeconds: TimeInterval
     public var items: [CleanupItem]
+    /// Áreas que no se pudieron leer por completo: con alguna, "sin resultados" no significa "limpio".
+    public let unreadableAreas: [String]
 
     public init(
         mode: ScanMode,
         scannedAt: Date = Date(),
         durationSeconds: TimeInterval,
-        items: [CleanupItem]
+        items: [CleanupItem],
+        unreadableAreas: [String] = []
     ) {
         self.mode = mode
         self.scannedAt = scannedAt
         self.durationSeconds = durationSeconds
         self.items = items
+        self.unreadableAreas = unreadableAreas
     }
 
     public var totalDiscoveredBytes: Int64 {

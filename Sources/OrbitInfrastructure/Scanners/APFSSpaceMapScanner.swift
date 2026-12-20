@@ -1,23 +1,23 @@
 import Foundation
 import OrbitDomain
 
-/// Escáner jerárquico multinúcleo en paralelo para el módulo visual Space Map.
+/// Escáner jerárquico multinúcleo en paralelo para el mapa del disco.
 public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
     private let safetyValidator: any PathSafetyValidator
 
     private static let folderHints: [String: String] = [
-        "Library": "Datos ocultos de aplicaciones, cachés y soporte ('Datos del Sistema')",
-        "Downloads": "Archivos e instaladores descargados de internet o AirDrop",
-        "Applications": "Aplicaciones instaladas en tu carpeta personal",
-        "Documents": "Tus documentos personales (protegidos por CleanOrbit)",
-        "Desktop": "Archivos en tu Escritorio (protegidos por CleanOrbit)",
-        "Pictures": "Fototecas e imágenes personales (protegidas)",
-        "Movies": "Videos y proyectos multimedia personales (protegidos)",
-        "Music": "Biblioteca musical y audio personal (protegida)",
-        "Developer": "Herramientas, simuladores y proyectos de desarrollo",
-        "Caches": "Archivos temporales regenerables de tus aplicaciones",
-        "Application Support": "Datos internos, complementos y bases locales de tus apps",
-        "Containers": "Espacios aislados de aplicaciones descargadas de App Store"
+        "Library": String(localized: "Datos de tus apps. macOS los cuenta como «Datos del sistema»"),
+        "Downloads": String(localized: "Lo que descargas de internet o recibes por AirDrop"),
+        "Applications": String(localized: "Aplicaciones instaladas en tu carpeta personal"),
+        "Developer": String(localized: "Herramientas, simuladores y proyectos de desarrollo"),
+        "Caches": String(localized: "Archivos temporales de tus apps"),
+        "Application Support": String(localized: "Datos internos de tus apps"),
+        "Containers": String(localized: "Datos de apps, sobre todo de la App Store"),
+        ".Trash": String(localized: "Puedes vaciarla desde Limpieza rápida"),
+        ".cache": String(localized: "Cachés de herramientas de terminal"),
+        ".npm": String(localized: "Paquetes de Node.js"),
+        ".docker": String(localized: "Configuración de Docker"),
+        ".ollama": String(localized: "Modelos de IA descargados con Ollama")
     ]
 
     public init(safetyValidator: any PathSafetyValidator) {
@@ -26,8 +26,8 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
 
     public func scanDirectory(
         at rootURL: URL,
-        maxChildrenPerLevel: Int = 16,
-        maxDepth: Int = 1
+        maxChildrenPerLevel: Int = 40,
+        onProgress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async -> SpaceNode? {
         let fm = FileManager.default
         var isDirObj: ObjCBool = false
@@ -51,56 +51,87 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
         guard let entries = try? fm.contentsOfDirectory(
             at: rootURL,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
+            options: []
         ) else {
             return nil
         }
 
-        let validator = safetyValidator
+        var root = MeasuredNode(name: name, isDirectory: true)
+        for entry in await Self.measure(entries: entries, childLimit: maxChildrenPerLevel, onProgress: onProgress) {
+            root.add(entry)
+        }
+        root.keepLargestChildren(maxChildrenPerLevel)
+        return makeNode(root, url: rootURL)
+    }
 
-        // Escaneo paralelo en todos los núcleos de Apple Silicon con cancelación cooperativa
-        let children = await withTaskGroup(of: SpaceNode?.self, returning: [SpaceNode].self) { group in
-            for entry in entries {
+    private func makeNode(_ measured: MeasuredNode, url: URL) -> SpaceNode {
+        SpaceNode(
+            name: measured.name,
+            humanHint: Self.folderHints[measured.name],
+            url: url,
+            allocatedBytes: measured.bytes,
+            isDirectory: measured.isDirectory,
+            safetyLevel: safetyValidator.classify(url: url),
+            children: measured.children.map { child in
+                makeNode(child, url: url.appendingPathComponent(child.name, isDirectory: child.isDirectory))
+            },
+            unreadableChildNames: measured.unreadableChildNames.sorted(),
+            unreadableFolderCount: measured.unreadableFolders
+        )
+    }
+
+    /// Reparte el trabajo por subcarpetas para que una sola carpeta enorme (~/Library) no ocupe un único núcleo.
+    private static func measure(
+        entries: [URL],
+        childLimit: Int,
+        onProgress: @Sendable (Double) -> Void
+    ) async -> [MeasuredNode] {
+        var measured: [MeasuredNode] = []
+        var workUnits: [(entryIndex: Int, isWholeEntry: Bool, url: URL)] = []
+
+        for entry in entries {
+            let values = try? entry.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isVolumeKey])
+            // Un volumen montado dentro de la carpeta (Xcode monta así los dispositivos y simuladores activos) no ocupa espacio en este disco.
+            if values?.isSymbolicLink == true || values?.isVolume == true { continue }
+            let index = measured.count
+            var node = MeasuredNode(name: entry.lastPathComponent, isDirectory: values?.isDirectory == true)
+            if !node.isDirectory {
+                workUnits.append((index, true, entry))
+            } else if let subentries = try? FileManager.default.contentsOfDirectory(
+                at: entry, includingPropertiesForKeys: [.isVolumeKey], options: []
+            ) {
+                workUnits.append(contentsOf: subentries.filter { !Self.isMountedVolume($0) }.map { (index, false, $0) })
+            } else {
+                node.isUnreadable = true
+                node.unreadableFolders = 1
+            }
+            measured.append(node)
+        }
+
+        await withTaskGroup(of: (Int, Bool, MeasuredNode).self) { group in
+            for unit in workUnits {
                 group.addTask {
-                    if Task.isCancelled { return nil }
-                    let values = try? entry.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-                    if values?.isSymbolicLink == true { return nil }
-
-                    let isChildDir = values?.isDirectory == true
-                    let childName = entry.lastPathComponent
-                    let footprint = APFSFileScanner.measureFootprint(at: entry)
-                    guard footprint.allocatedBytes > 0 else { return nil }
-
-                    return SpaceNode(
-                        name: childName,
-                        humanHint: Self.folderHints[childName],
-                        url: entry,
-                        allocatedBytes: footprint.allocatedBytes,
-                        isDirectory: isChildDir,
-                        safetyLevel: validator.classify(url: entry)
-                    )
+                    (unit.entryIndex, unit.isWholeEntry, DirectoryTreeScanner.measure(at: unit.url, childLimit: childLimit))
                 }
             }
 
-            var collected: [SpaceNode] = []
-            for await node in group {
-                if let node { collected.append(node) }
+            var completed = 0
+            var lastPercent = 0
+            for await (index, isWholeEntry, node) in group {
+                if isWholeEntry { measured[index] = node } else { measured[index].add(node) }
+                completed += 1
+                let percent = completed * 100 / workUnits.count
+                if percent > lastPercent {
+                    lastPercent = percent
+                    onProgress(Double(percent) / 100)
+                }
             }
-            return collected.sorted { $0.allocatedBytes > $1.allocatedBytes }
         }
+        for index in measured.indices { measured[index].keepLargestChildren(childLimit) }
+        return measured
+    }
 
-        let totalBytes = children.reduce(0) { $0 + $1.allocatedBytes }
-        let visibleChildren = Array(children.prefix(maxChildrenPerLevel))
-        _ = maxDepth
-
-        return SpaceNode(
-            name: name,
-            humanHint: Self.folderHints[name],
-            url: rootURL,
-            allocatedBytes: totalBytes,
-            isDirectory: true,
-            safetyLevel: rootSafety,
-            children: visibleChildren
-        )
+    private static func isMountedVolume(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
     }
 }

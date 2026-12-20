@@ -2,39 +2,47 @@ import Observation
 import OrbitDomain
 import SwiftUI
 
-/// Secciones principales de navegación lateral (4 módulos claros sin saturación).
+/// Secciones principales de navegación lateral (módulos claros, sin saturación).
 public enum OrbitSection: String, CaseIterable, Identifiable {
+    case recovery
     case smartClean
     case deepClean
     case spaceMap
     case uninstaller
+    case history
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
-        case .smartClean: return "Smart Clean"
-        case .deepClean: return "Limpieza Profunda"
-        case .spaceMap: return "Space Map"
-        case .uninstaller: return "Aplicaciones"
+        case .recovery: return String(localized: "Recupera espacio")
+        case .smartClean: return String(localized: "Limpieza rápida")
+        case .deepClean: return String(localized: "Limpieza profunda")
+        case .spaceMap: return String(localized: "Mapa del disco")
+        case .uninstaller: return String(localized: "Aplicaciones")
+        case .history: return String(localized: "Historial")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .smartClean: return "Rápido y 100% seguro"
-        case .deepClean: return "Datos del sistema"
-        case .spaceMap: return "Mapa visual de disco"
-        case .uninstaller: return "Desinstalador y restos"
+        case .recovery: return String(localized: "Paso a paso")
+        case .smartClean: return String(localized: "Temporales y Papelera")
+        case .deepClean: return String(localized: "Navegadores, descargas, código")
+        case .spaceMap: return String(localized: "Qué ocupa cada carpeta")
+        case .uninstaller: return String(localized: "Desinstalar y borrar restos")
+        case .history: return String(localized: "Deshacer limpiezas")
         }
     }
 
     public var symbolName: String {
         switch self {
+        case .recovery: return "wand.and.stars"
         case .smartClean: return "sparkles"
         case .deepClean: return "magnifyingglass.circle"
         case .spaceMap: return "square.grid.2x2.fill"
         case .uninstaller: return "square.stack.3d.up.slash"
+        case .history: return "clock.arrow.circlepath"
         }
     }
 }
@@ -43,7 +51,7 @@ public enum OrbitSection: String, CaseIterable, Identifiable {
 @MainActor
 @Observable
 public final class OrbitShellViewModel {
-    public var selectedSection: OrbitSection = .smartClean
+    public var selectedSection: OrbitSection = .recovery
     public private(set) var diskOverview: DiskOverview?
     public private(set) var hasFullDiskAccess = true
     public var isPermissionBannerDismissed = false
@@ -78,9 +86,19 @@ struct OrbitSidebarView: View {
                         .font(.callout.weight(.bold))
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("CleanOrbit")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                    Text("Open Source macOS Care")
+                    HStack {
+                        Text("CleanOrbit")
+                            .font(.system(.headline, design: .rounded, weight: .bold))
+                        Spacer(minLength: 0)
+                        SettingsLink {
+                            Image(systemName: "gearshape")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("Ajustes")
+                        .accessibilityLabel("Ajustes")
+                    }
+                    Text("Limpiador de almacenamiento")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -95,7 +113,8 @@ struct OrbitSidebarView: View {
                         Text(section.subtitle).font(.caption2).foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: section.symbolName).foregroundStyle(OrbitTheme.accentCyan)
+                    Image(systemName: section.symbolName)
+                        .foregroundStyle(section == shellViewModel.selectedSection ? AnyShapeStyle(.primary) : AnyShapeStyle(OrbitTheme.accentCyan))
                 }
                 .padding(.vertical, 3)
                 .tag(section)

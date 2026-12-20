@@ -4,21 +4,15 @@ import OrbitDomain
 /// Regla de Papelera: Muestra cuántos gigabytes siguen ocupando espacio físico dentro de ~/.Trash.
 public struct TrashCanRule: ScannerRule, Sendable {
     public let id = "orbit.rule.user_trash"
-    public let displayName = "Elementos retenidos en la Papelera"
+    public let displayName = String(localized: "Papelera")
     public let category: CleanupCategory = .trashCan
     public let supportedModes: Set<ScanMode> = [.smartClean, .deepClean]
 
     public init() {}
 
-    public func scan(context: ScanContext) async -> [CleanupItem] {
+    public func scan(context: ScanContext) async throws -> [CleanupItem] {
         let trashRoot = context.homeDirectory.appendingPathComponent(".Trash", isDirectory: true)
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: trashRoot,
-            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
+        let entries = try DirectoryReader.children(of: trashRoot)
 
         var items: [CleanupItem] = []
 
@@ -30,9 +24,9 @@ public struct TrashCanRule: ScannerRule, Sendable {
             items.append(
                 CleanupItem(
                     ruleID: id,
-                    title: "En Papelera: \(entryURL.lastPathComponent)",
-                    humanExplanation: "Archivo que borraste anteriormente, pero sigue ocupando espacio real en tu Mac hasta vaciarlo.",
-                    consequenceNote: "Si lo marcas y limpias, se eliminará definitivamente para liberar ese espacio al instante.",
+                    title: String(localized: "En la Papelera: \(entryURL.lastPathComponent)"),
+                    humanExplanation: String(localized: "Ya lo habías borrado."),
+                    consequenceNote: String(localized: "Si lo limpias, se borra para siempre."),
                     url: entryURL,
                     allocatedBytes: footprint.allocatedBytes,
                     fileCount: footprint.fileCount,

@@ -5,55 +5,9 @@ import OrbitDomain
 /// (Default, Profile 1, Profile 2...) en Chrome, Arc, Brave y Edge sin tocar cookies, sesiones ni contraseñas.
 public struct BrowserCachesRule: ScannerRule, Sendable {
     public let id = "orbit.rule.browser_caches"
-    public let displayName = "Caché web de navegadores y perfiles"
+    public let displayName = String(localized: "Temporales de navegadores")
     public let category: CleanupCategory = .browserCaches
     public let supportedModes: Set<ScanMode> = [.smartClean, .deepClean]
-
-    private struct BrowserTarget: Sendable {
-        let name: String
-        let bundleID: String
-        let relativeCachePath: String
-        let chromiumUserDataPath: String?
-    }
-
-    private static let targets: [BrowserTarget] = [
-        BrowserTarget(
-            name: "Safari",
-            bundleID: "com.apple.Safari",
-            relativeCachePath: "Library/Caches/com.apple.Safari",
-            chromiumUserDataPath: nil
-        ),
-        BrowserTarget(
-            name: "Google Chrome",
-            bundleID: "com.google.Chrome",
-            relativeCachePath: "Library/Caches/Google/Chrome",
-            chromiumUserDataPath: "Library/Application Support/Google/Chrome"
-        ),
-        BrowserTarget(
-            name: "Arc",
-            bundleID: "company.thebrowser.Browser",
-            relativeCachePath: "Library/Caches/Arc",
-            chromiumUserDataPath: "Library/Application Support/Arc/User Data"
-        ),
-        BrowserTarget(
-            name: "Brave",
-            bundleID: "com.brave.Browser",
-            relativeCachePath: "Library/Caches/BraveSoftware/Brave-Browser",
-            chromiumUserDataPath: "Library/Application Support/BraveSoftware/Brave-Browser"
-        ),
-        BrowserTarget(
-            name: "Microsoft Edge",
-            bundleID: "com.microsoft.edgemac",
-            relativeCachePath: "Library/Caches/Microsoft Edge",
-            chromiumUserDataPath: "Library/Application Support/Microsoft Edge"
-        ),
-        BrowserTarget(
-            name: "Firefox",
-            bundleID: "org.mozilla.firefox",
-            relativeCachePath: "Library/Caches/Firefox/Profiles",
-            chromiumUserDataPath: nil
-        )
-    ]
 
     /// Subcarpetas 100% regenerables dentro de cada perfil Chromium.
     private static let safeProfileCacheSubpaths: [String] = [
@@ -66,41 +20,47 @@ public struct BrowserCachesRule: ScannerRule, Sendable {
 
     public init() {}
 
-    public func scan(context: ScanContext) async -> [CleanupItem] {
+    public func scan(context: ScanContext) async throws -> [CleanupItem] {
         var items: [CleanupItem] = []
+        var foundUnreadableFolder = false
 
-        for target in Self.targets {
+        for target in BrowserTarget.all {
             if Task.isCancelled { break }
 
-            // 1. Caché principal en ~/Library/Caches
-            let mainCacheURL = context.homeDirectory.appendingPathComponent(target.relativeCachePath, isDirectory: true)
-            if FileManager.default.fileExists(atPath: mainCacheURL.path) {
-                let footprint = APFSFileScanner.measureFootprint(at: mainCacheURL)
-                if footprint.allocatedBytes >= context.minimumReportableBytes {
-                    items.append(
-                        CleanupItem(
-                            ruleID: id,
-                            title: "Caché web de \(target.name)",
-                            humanExplanation: "Imágenes, scripts y páginas temporales guardadas para acelerar la navegación.",
-                            consequenceNote: "No cierra tus sesiones abiertas ni borra contraseñas, historial o marcadores.",
-                            url: mainCacheURL,
-                            allocatedBytes: footprint.allocatedBytes,
-                            fileCount: footprint.fileCount,
-                            category: category,
-                            safetyLevel: .safeAuto,
-                            associatedBundleIdentifier: target.bundleID
+            // 1. Cachés principales en ~/Library/Caches o en el contenedor del navegador
+            for cachePath in target.cachePaths {
+                let mainCacheURL = context.homeDirectory.appendingPathComponent(cachePath, isDirectory: true)
+                foundUnreadableFolder = foundUnreadableFolder || DirectoryReader.isUnreadableDirectory(mainCacheURL)
+                if FileManager.default.fileExists(atPath: mainCacheURL.path) {
+                    let footprint = APFSFileScanner.measureFootprint(at: mainCacheURL)
+                    if footprint.allocatedBytes >= context.minimumReportableBytes {
+                        items.append(
+                            CleanupItem(
+                                ruleID: id,
+                                title: String(localized: "Temporales de \(target.name)"),
+                                humanExplanation: String(localized: "Copias de páginas e imágenes que ya visitaste."),
+                                consequenceNote: String(localized: "No cierra sesiones ni borra contraseñas, historial o marcadores."),
+                                url: mainCacheURL,
+                                allocatedBytes: footprint.allocatedBytes,
+                                fileCount: footprint.fileCount,
+                                category: category,
+                                safetyLevel: .safeAuto,
+                                associatedBundleIdentifier: target.bundleID
+                            )
                         )
-                    )
+                    }
                 }
             }
 
             // 2. Cachés ocultos por perfil (Default, Profile 1...) en Application Support
             if let userDataRel = target.chromiumUserDataPath {
                 let userDataURL = context.homeDirectory.appendingPathComponent(userDataRel, isDirectory: true)
+                foundUnreadableFolder = foundUnreadableFolder || DirectoryReader.isUnreadableDirectory(userDataURL)
                 items.append(contentsOf: scanChromiumProfiles(at: userDataURL, target: target, context: context))
             }
         }
 
+        if foundUnreadableFolder { throw ScanAccessError(partialItems: items) }
         return items
     }
 
@@ -121,7 +81,9 @@ public struct BrowserCachesRule: ScannerRule, Sendable {
 
         for profileDir in entries {
             let folderName = profileDir.lastPathComponent
-            let isProfile = (folderName == "Default" || folderName.hasPrefix("Profile "))
+            // Algunos navegadores permiten nombrar la carpeta del perfil; todas guardan un archivo Preferences.
+            let isProfile = folderName == "Default" || folderName.hasPrefix("Profile ")
+                || FileManager.default.fileExists(atPath: profileDir.appendingPathComponent("Preferences").path)
             guard isProfile else { continue }
 
             for subCache in Self.safeProfileCacheSubpaths {
@@ -134,9 +96,9 @@ public struct BrowserCachesRule: ScannerRule, Sendable {
                 profileItems.append(
                     CleanupItem(
                         ruleID: id,
-                        title: "Caché offline de \(target.name) (\(folderName))",
-                        humanExplanation: "Datos temporales de aplicaciones web (\(subCache)) ocultos en Datos del Sistema.",
-                        consequenceNote: "Tus cuentas iniciadas, pestañas, extensiones y contraseñas no se tocan.",
+                        title: String(localized: "Temporales de \(target.name) (\(folderName))"),
+                        humanExplanation: String(localized: "Archivos temporales de páginas web (\(subCache))."),
+                        consequenceNote: String(localized: "No cierra sesiones ni borra contraseñas, historial o marcadores."),
                         url: candidate,
                         allocatedBytes: footprint.allocatedBytes,
                         fileCount: footprint.fileCount,

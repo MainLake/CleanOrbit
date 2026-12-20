@@ -5,7 +5,7 @@ import OrbitDomain
 /// (Slack, Discord, VS Code, Notion, Figma, Spotify, Zoom) y actualizaciones antiguas de iOS.
 public struct SystemDataSupportCachesRule: ScannerRule, Sendable {
     public let id = "orbit.rule.application_support_caches"
-    public let displayName = "Cachés ocultos en Datos del Sistema"
+    public let displayName = String(localized: "Datos internos de aplicaciones")
     public let category: CleanupCategory = .largeApplicationData
     public let supportedModes: Set<ScanMode> = [.smartClean, .deepClean]
 
@@ -21,17 +21,12 @@ public struct SystemDataSupportCachesRule: ScannerRule, Sendable {
 
     public init() {}
 
-    public func scan(context: ScanContext) async -> [CleanupItem] {
+    public func scan(context: ScanContext) async throws -> [CleanupItem] {
         let appSupportRoot = context.homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
-        guard let appFolders = try? FileManager.default.contentsOfDirectory(
-            at: appSupportRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
+        let appFolders = try DirectoryReader.children(of: appSupportRoot)
 
         var items: [CleanupItem] = []
+        var foundUnreadableFolder = false
 
         for appFolder in appFolders {
             if Task.isCancelled { break }
@@ -47,19 +42,24 @@ public struct SystemDataSupportCachesRule: ScannerRule, Sendable {
                 guard FileManager.default.fileExists(atPath: candidateURL.path) else { continue }
 
                 let footprint = APFSFileScanner.measureFootprint(at: candidateURL)
+                if footprint.unreadableFolderCount > 0 { foundUnreadableFolder = true }
                 guard footprint.allocatedBytes >= max(context.minimumReportableBytes, 512 * 1024) else { continue }
 
+                // Spotify guarda en PersistentCache la música descargada para escuchar sin conexión.
+                let mayHoldDownloads = cacheSubpath == "PersistentCache"
                 items.append(
                     CleanupItem(
                         ruleID: id,
-                        title: "Caché interno de \(resolved.name) (\(cacheSubpath))",
-                        humanExplanation: "Datos temporales que macOS esconde dentro de la categoría gris 'Datos del Sistema'.",
-                        consequenceNote: "Se regenera automáticamente al usar \(resolved.name), sin borrar tu cuenta ni ajustes.",
+                        title: String(localized: "Caché de \(resolved.name) (\(cacheSubpath))"),
+                        humanExplanation: String(localized: "Archivos temporales que macOS cuenta como «Datos del sistema»."),
+                        consequenceNote: mayHoldDownloads
+                            ? String(localized: "Sin marcar: puede incluir contenido que descargaste para usar sin conexión.")
+                            : String(localized: "\(resolved.name) lo vuelve a crear. No borra tu cuenta ni tus ajustes."),
                         url: candidateURL,
                         allocatedBytes: footprint.allocatedBytes,
                         fileCount: footprint.fileCount,
                         category: category,
-                        safetyLevel: .safeAuto,
+                        safetyLevel: mayHoldDownloads ? .reviewRequired : .safeAuto,
                         associatedBundleIdentifier: resolved.bundleID
                     )
                 )
@@ -74,9 +74,9 @@ public struct SystemDataSupportCachesRule: ScannerRule, Sendable {
                     items.append(
                         CleanupItem(
                             ruleID: id,
-                            title: "Actualizaciones antiguas descargadas de iPhone/iPad",
-                            humanExplanation: "Instaladores de iOS/iPadOS guardados en tu Mac tras actualizar un dispositivo por cable.",
-                            consequenceNote: "No afecta a tu iPhone ni a tus respaldos personales.",
+                            title: String(localized: "Actualizaciones de iPhone y iPad descargadas"),
+                            humanExplanation: String(localized: "Instaladores de iOS que quedaron al actualizar un dispositivo por cable."),
+                            consequenceNote: String(localized: "No afecta a tu iPhone ni a sus copias de seguridad."),
                             url: updatesURL,
                             allocatedBytes: footprint.allocatedBytes,
                             fileCount: footprint.fileCount,
@@ -88,6 +88,7 @@ public struct SystemDataSupportCachesRule: ScannerRule, Sendable {
             }
         }
 
+        if foundUnreadableFolder { throw ScanAccessError(partialItems: items) }
         return items
     }
 }

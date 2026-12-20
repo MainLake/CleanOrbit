@@ -11,6 +11,7 @@ public struct OrbitalRingView: View {
     }
 
     private let state: VisualState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var orbitAngle: Double = 0
 
     public init(state: VisualState) {
@@ -55,6 +56,7 @@ public struct OrbitalRingView: View {
                         )
                 }
                 .onAppear {
+                    guard !reduceMotion else { return }
                     withAnimation(.linear(duration: 3.0).repeatForever(autoreverses: false)) {
                         orbitAngle = 360
                     }
@@ -66,6 +68,7 @@ public struct OrbitalRingView: View {
                 .padding(.horizontal, 18)
         }
         .frame(width: 196, height: 196)
+        .accessibilityElement(children: .combine)
     }
 
     private var ringTrim: CGFloat {
@@ -103,9 +106,9 @@ public struct OrbitalRingView: View {
                 Image(systemName: "sparkles")
                     .font(.title2)
                     .foregroundStyle(OrbitTheme.accentCyan)
-                Text("En órbita")
+                Text("Todo listo")
                     .font(.system(.headline, design: .rounded))
-                Text("Listo para analizar")
+                Text("Analiza para empezar")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -115,7 +118,7 @@ public struct OrbitalRingView: View {
                 Text(OrbitByteFormatter.string(fromBytes: liveBytes))
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .contentTransition(.numericText())
-                Text("Detectados...")
+                Text("encontrados")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(OrbitTheme.accentCyan)
             }
@@ -126,13 +129,13 @@ public struct OrbitalRingView: View {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.title)
                         .foregroundStyle(OrbitTheme.safeGreen)
-                    Text("¡Mac impecable!")
+                    Text("Todo limpio")
                         .font(.system(.headline, design: .rounded))
                 } else {
-                    Text(OrbitByteFormatter.string(fromBytes: selectedBytes))
+                    Text(OrbitByteFormatter.string(fromBytes: selectedBytes > 0 ? selectedBytes : totalBytes))
                         .font(.system(size: 25, weight: .bold, design: .rounded))
                         .contentTransition(.numericText())
-                    Text("listos para limpiar")
+                    Text(selectedBytes > 0 ? "listos para limpiar" : "por revisar")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -145,7 +148,7 @@ public struct OrbitalRingView: View {
                     .foregroundStyle(OrbitTheme.safeGreen)
                 Text(OrbitByteFormatter.string(fromBytes: freedBytes))
                     .font(.system(size: 22, weight: .bold, design: .rounded))
-                Text(wasDryRun ? "simulados sin borrar" : "enviados a Papelera")
+                Text(wasDryRun ? "simulados" : "limpiados")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

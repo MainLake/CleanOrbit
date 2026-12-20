@@ -158,11 +158,9 @@ struct DomainUseCasesTests {
         #expect(realResult.pendingTrashLocations.count == 1)
 
         // 3. Liberación física en 1 clic vacía únicamente esos elementos en Papelera
-        let purgedBytes = await useCase.purgePendingTrashItems(
-            realResult.pendingTrashLocations,
-            expectedBytes: realResult.bytesPendingInTrash
-        )
-        #expect(purgedBytes == 25_000_000)
+        let purged = await useCase.purgePendingTrash(from: realResult)
+        #expect(purged.physicallyFreedBytes == 25_000_000)
+        #expect(purged.pendingTrashItems.isEmpty)
         #expect(await trashRecorder.permanentlyDeletedHistory.count == 1)
     }
 }

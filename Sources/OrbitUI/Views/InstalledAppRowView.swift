@@ -17,6 +17,12 @@ public struct InstalledAppRowView: View {
         self.onRequestUninstall = onRequestUninstall
     }
 
+    private var breakdown: String {
+        let appSize = OrbitByteFormatter.string(fromBytes: app.appBundleBytes)
+        guard !app.supportURLs.isEmpty else { return String(localized: "Aplicación: \(appSize)") }
+        return String(localized: "Aplicación: \(appSize) · Sus datos: \(OrbitByteFormatter.string(fromBytes: app.supportBytes))")
+    }
+
     public var body: some View {
         HStack(spacing: 14) {
             AppIconBadgeView(fileURL: app.bundleURL, fallbackSymbol: "app.badge.checkmark", size: 38)
@@ -39,7 +45,7 @@ public struct InstalledAppRowView: View {
                             .foregroundStyle(OrbitTheme.reviewAmber)
                     }
                 }
-                Text("App: \(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)) · Datos ocultos en Library: \(OrbitByteFormatter.string(fromBytes: app.supportBytes)) (\(app.supportURLs.count) rutas)")
+                Text(breakdown)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -53,10 +59,13 @@ public struct InstalledAppRowView: View {
                 SafetyBadgeView(level: .protected)
             } else if app.isCurrentlyRunning {
                 Button("Cerrar app", action: onCloseApp)
+                    .help("Ciérrala para poder desinstalarla")
+                    .accessibilityLabel("Cerrar \(app.displayName)")
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             } else {
-                Button("Desinstalar limpia", action: onRequestUninstall)
+                Button("Desinstalar…", action: onRequestUninstall)
+                    .accessibilityLabel("Desinstalar \(app.displayName)")
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }

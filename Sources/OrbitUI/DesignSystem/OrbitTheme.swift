@@ -4,18 +4,31 @@ import SwiftUI
 
 /// Paleta, gradientes y utilidades visuales con identidad "Orbit".
 public enum OrbitTheme {
-    public static let accentCyan = Color(red: 0.16, green: 0.72, blue: 0.96)
+    /// Los tonos claros no se leen sobre fondo claro: cada color tiene su versión para cada modo.
+    public static let accentCyan = adaptive(light: (0.00, 0.44, 0.68), dark: (0.16, 0.72, 0.96))
     public static let accentIndigo = Color(red: 0.36, green: 0.38, blue: 0.95)
-    public static let safeGreen = Color(red: 0.15, green: 0.76, blue: 0.52)
-    public static let reviewAmber = Color(red: 0.96, green: 0.64, blue: 0.14)
+    public static let safeGreen = adaptive(light: (0.04, 0.47, 0.31), dark: (0.20, 0.80, 0.56))
+    public static let reviewAmber = adaptive(light: (0.62, 0.35, 0.00), dark: (0.98, 0.70, 0.24))
+    /// Fondo del botón de limpiar, legible con texto blanco en ambos modos.
+    public static let cleanAction = Color(red: 0.04, green: 0.47, blue: 0.31)
+    private static let brandCyan = Color(red: 0.16, green: 0.72, blue: 0.96)
     public static let protectedSlate = Color.secondary
 
     public static var orbitGradient: LinearGradient {
         LinearGradient(
-            colors: [accentCyan, accentIndigo],
+            colors: [brandCyan, accentIndigo],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+    }
+
+    private typealias RGB = (red: Double, green: Double, blue: Double)
+
+    private static func adaptive(light: RGB, dark: RGB) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+        })
     }
 
     public static func color(for safety: SafetyLevel) -> Color {
@@ -84,18 +97,16 @@ public struct DiskOverviewCardView: View {
             }
             .frame(height: 7)
 
-            HStack {
-                Text("Total: \(OrbitByteFormatter.string(fromBytes: overview.totalCapacityBytes))")
-                    .font(.caption2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("de \(OrbitByteFormatter.string(fromBytes: overview.totalCapacityBytes)) en total")
                     .foregroundStyle(.secondary)
-                Spacer()
                 if overview.purgeableBytes > 512_000_000 {
-                    Text("+\(OrbitByteFormatter.string(fromBytes: overview.purgeableBytes)) purgables")
-                        .font(.caption2.weight(.medium))
+                    Text("macOS puede liberar \(OrbitByteFormatter.string(fromBytes: overview.purgeableBytes)) más")
                         .foregroundStyle(OrbitTheme.accentCyan)
-                        .help("macOS retiene este espacio en cachés del sistema o instantáneas locales y puede liberarlo cuando hace falta.")
+                        .help("Son cachés del sistema e instantáneas locales. macOS las borra cuando falta espacio.")
                 }
             }
+            .font(.caption2)
         }
         .padding(12)
         .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -107,6 +118,16 @@ public struct DiskOverviewCardView: View {
 public enum OrbitDesktopActions {
     public static func revealInFinder(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// Abre otra copia y cierra esta: macOS solo aplica algunos permisos al volver a abrir la app.
+    public static func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        Task {
+            guard (try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)) != nil else { return }
+            NSApplication.shared.terminate(nil)
+        }
     }
 
     public static func openFullDiskAccessSettings() {

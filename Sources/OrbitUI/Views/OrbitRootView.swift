@@ -1,29 +1,61 @@
+import AppKit
 import OrbitDomain
 import SwiftUI
 
 /// Ventana principal de CleanOrbit.
 public struct OrbitRootView: View {
     @Bindable private var shellViewModel: OrbitShellViewModel
+    private let onboardingViewModel: OnboardingViewModel
+    private let recoveryViewModel: RecoveryViewModel
     private let smartCleanViewModel: CleanScanViewModel
     private let deepCleanViewModel: CleanScanViewModel
     private let spaceMapViewModel: SpaceMapViewModel
     private let uninstallerViewModel: UninstallerViewModel
+    private let historyViewModel: CleanupHistoryViewModel
 
     public init(
         shellViewModel: OrbitShellViewModel,
+        onboardingViewModel: OnboardingViewModel,
+        recoveryViewModel: RecoveryViewModel,
         smartCleanViewModel: CleanScanViewModel,
         deepCleanViewModel: CleanScanViewModel,
         spaceMapViewModel: SpaceMapViewModel,
-        uninstallerViewModel: UninstallerViewModel
+        uninstallerViewModel: UninstallerViewModel,
+        historyViewModel: CleanupHistoryViewModel
     ) {
         self.shellViewModel = shellViewModel
+        self.onboardingViewModel = onboardingViewModel
+        self.recoveryViewModel = recoveryViewModel
         self.smartCleanViewModel = smartCleanViewModel
         self.deepCleanViewModel = deepCleanViewModel
         self.spaceMapViewModel = spaceMapViewModel
         self.uninstallerViewModel = uninstallerViewModel
+        self.historyViewModel = historyViewModel
     }
 
     public var body: some View {
+        Group {
+            // Ocupa la ventana en vez de ser emergente: una emergente impediría el "Salir y volver a abrir" de macOS.
+            if onboardingViewModel.isPresented {
+                OnboardingView(viewModel: onboardingViewModel, shellViewModel: shellViewModel) {
+                    shellViewModel.selectedSection = .recovery
+                    Task { await recoveryViewModel.start() }
+                }
+            } else {
+                mainLayout
+            }
+        }
+        .frame(minWidth: 960, minHeight: 640)
+        .task {
+            await shellViewModel.refreshSystemStatus()
+        }
+        // Al volver de Ajustes el permiso, o el espacio libre, pueden haber cambiado.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await shellViewModel.refreshSystemStatus() }
+        }
+    }
+
+    private var mainLayout: some View {
         NavigationSplitView {
             OrbitSidebarView(shellViewModel: shellViewModel)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 248, max: 280)
@@ -35,10 +67,6 @@ public struct OrbitRootView: View {
                 detailDestination
             }
         }
-        .frame(minWidth: 960, minHeight: 640)
-        .task {
-            await shellViewModel.refreshSystemStatus()
-        }
     }
 
     private var fullDiskAccessHelperBanner: some View {
@@ -48,9 +76,9 @@ public struct OrbitRootView: View {
                 .foregroundStyle(OrbitTheme.accentCyan)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Activa el Acceso Total al Disco para una limpieza profunda completa")
+                Text("Falta el Acceso total al disco")
                     .font(.caption.weight(.semibold))
-                Text("macOS protege cachés de Safari y contenedores hasta que autorices a CleanOrbit en Ajustes > Privacidad.")
+                Text("macOS bloqueará algunas carpetas y te pedirá permiso para otras.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -69,6 +97,8 @@ public struct OrbitRootView: View {
                 Image(systemName: "xmark").font(.caption)
             }
             .buttonStyle(.plain)
+            .help("Ocultar este aviso")
+            .accessibilityLabel("Ocultar este aviso")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -78,6 +108,8 @@ public struct OrbitRootView: View {
     @ViewBuilder
     private var detailDestination: some View {
         switch shellViewModel.selectedSection {
+        case .recovery:
+            RecoveryView(viewModel: recoveryViewModel)
         case .smartClean:
             ScanDashboardView(viewModel: smartCleanViewModel)
         case .deepClean:
@@ -86,6 +118,8 @@ public struct OrbitRootView: View {
             SpaceMapView(viewModel: spaceMapViewModel)
         case .uninstaller:
             AppUninstallerView(viewModel: uninstallerViewModel)
+        case .history:
+            CleanupHistoryView(viewModel: historyViewModel)
         }
     }
 }

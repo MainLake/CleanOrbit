@@ -1,31 +1,54 @@
-# Guía de Contribución a CleanOrbit
+# Cómo contribuir a CleanOrbit
 
-¡Gracias por tu interés en mejorar **CleanOrbit**! Este proyecto está diseñado para que cualquier desarrollador pueda agregar nuevas reglas de limpieza o mejoras visuales sin romper la arquitectura ni poner en riesgo los datos de los usuarios.
+Antes de empezar, lee [`CONTRACT.md`](./CONTRACT.md), sobre todo la sección «Seguridad de los archivos».
 
-## Cómo agregar una nueva regla de limpieza (`ScannerRule`)
+## Añadir una regla de limpieza (`ScannerRule`)
 
-Gracias a nuestra **Clean Architecture**, añadir soporte para detectar basura de una nueva aplicación o categoría **no requiere modificar la interfaz gráfica ni el motor central**:
+Una regla nueva no necesita cambios en la interfaz ni en el motor de limpieza.
 
-1. **Lee primero [`CONTRACT.md`](./CONTRACT.md)**, en especial la sección *Zero-Brick Contract*.
-2. Crea una estructura `Sendable` dentro de `Sources/OrbitInfrastructure/Rules/` que implemente el protocolo `ScannerRule` de `OrbitDomain`.
-3. Define descripciones **en lenguaje humano y amigable** (pensando en usuarios no técnicos):
-   - Qué es esa carpeta/archivo.
-   - Qué efecto secundario tiene borrarlo (ej. *"La app volverá a descargar miniaturas al abrirse; tu cuenta seguirá iniciada"*).
-4. Elige el `SafetyLevel` correcto:
-   - Usa `.safeAuto` **únicamente** si el archivo es 100% regenerable y jamás provoca pérdida de trabajo, sesiones o licencias.
-   - Ante cualquier duda, usa `.reviewRequired`.
-5. Registra la regla en `DefaultRulesCatalog.swift`.
-6. **Obligatorio:** Añade pruebas unitarias en `Tests/OrbitInfrastructureTests/` usando un directorio temporal aislado (`FileManager.default.temporaryDirectory`) que verifiquen tanto los archivos detectados como los archivos que **no** deben tocarse.
+1. Crea una estructura `Sendable` en `Sources/OrbitInfrastructure/Rules/` que implemente el protocolo `ScannerRule` de `OrbitDomain`.
+2. Escribe las descripciones para alguien sin conocimientos técnicos. Di qué es la carpeta o el archivo y qué pasa al borrarlo, por ejemplo: "La app volverá a descargar miniaturas al abrirse; tu cuenta seguirá iniciada".
+3. Elige el `SafetyLevel`. Usa `.safeAuto` solo si el archivo se vuelve a crear y borrarlo no hace perder trabajo, sesiones ni licencias. En caso de duda, usa `.reviewRequired`.
+4. Registra la regla en `DefaultRulesCatalog.swift`.
+5. Añade pruebas en `Tests/OrbitInfrastructureTests/` con un directorio temporal aislado (`FileManager.default.temporaryDirectory`). Son obligatorias y deben comprobar qué archivos se detectan y cuáles no se deben tocar.
 
-## Comandos habituales
+## Textos y traducciones
+
+Los textos se escriben en español en el código y ese texto es la clave de la traducción. SwiftUI traduce los literales de `Text`, `Button` o `Label`. Si guardas el texto en un `String`, usa `String(localized: "…")`.
+
+Escribe frases completas. No las armes uniendo trozos, porque el orden cambia en cada idioma.
+
+Las traducciones están en `Resources/Localizable.xcstrings`, que se puede editar con Xcode. Después de añadir o cambiar un texto:
+
+1. Ejecuta `./Scripts/update-strings.sh` para pasar los textos del código al catálogo.
+2. Traduce los textos nuevos a todos los idiomas y borra los que aparezcan como `stale`.
+3. Ejecuta `swift test`. `TranslationCatalogTests` falla si falta una traducción o si no coinciden los huecos como `%@`.
+
+Para añadir un idioma, agrégalo al catálogo, a `CFBundleLocalizations` en `Resources/Info.plist`, a `AppLanguage` y a la lista de `TranslationCatalogTests`.
+
+## Comandos
 
 ```bash
-# Compilar todo el proyecto con Swift 6 Strict Concurrency
+# Compilar
 swift build
 
-# Ejecutar toda la suite de pruebas unitarias
+# Ejecutar las pruebas
 swift test
 
-# Empaquetar la aplicación nativa CleanOrbit.app
+# Crear CleanOrbit.app
 ./Scripts/build-app.sh
+```
+
+## Crear el instalador
+
+```bash
+./Scripts/make-dmg.sh
+```
+
+Crea `dist/CleanOrbit-<versión>.dmg`, para Apple Silicon e Intel, y su suma SHA-256. La versión sale de `Resources/Info.plist`.
+
+Sin una firma de Developer ID, quien descargue la app tendrá que autorizarla en Ajustes del Sistema > Privacidad y seguridad. Para evitarlo, guarda una vez tus datos de Apple con `xcrun notarytool store-credentials cleanorbit` y después ejecuta:
+
+```bash
+CODESIGN_IDENTITY="Developer ID Application: Nombre (EQUIPO)" NOTARY_PROFILE=cleanorbit ./Scripts/make-dmg.sh
 ```

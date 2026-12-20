@@ -43,38 +43,6 @@ public struct DiskOverview: Sendable, Equatable {
     }
 }
 
-/// Nodo jerárquico para el explorador visual Space Map.
-public struct SpaceNode: Identifiable, Sendable, Equatable {
-    public let id: UUID
-    public let name: String
-    public let humanHint: String?
-    public let url: URL
-    public let allocatedBytes: Int64
-    public let isDirectory: Bool
-    public let safetyLevel: SafetyLevel
-    public let children: [SpaceNode]
-
-    public init(
-        id: UUID = UUID(),
-        name: String,
-        humanHint: String? = nil,
-        url: URL,
-        allocatedBytes: Int64,
-        isDirectory: Bool,
-        safetyLevel: SafetyLevel,
-        children: [SpaceNode] = []
-    ) {
-        self.id = id
-        self.name = name
-        self.humanHint = humanHint
-        self.url = url
-        self.allocatedBytes = allocatedBytes
-        self.isDirectory = isDirectory
-        self.safetyLevel = safetyLevel
-        self.children = children
-    }
-}
-
 /// Registro de aplicación instalada junto con todos sus archivos asociados ocultos en ~/Library.
 public struct InstalledAppRecord: Identifiable, Sendable, Equatable {
     public let id: String
@@ -85,6 +53,8 @@ public struct InstalledAppRecord: Identifiable, Sendable, Equatable {
     public let appBundleBytes: Int64
     public let supportURLs: [URL]
     public let supportBytes: Int64
+    /// Tamaño de cada carpeta de datos, para el historial.
+    public let supportSizes: [URL: Int64]
     public let isSystemOrProtected: Bool
     public let isCurrentlyRunning: Bool
 
@@ -100,6 +70,7 @@ public struct InstalledAppRecord: Identifiable, Sendable, Equatable {
         appBundleBytes: Int64,
         supportURLs: [URL],
         supportBytes: Int64,
+        supportSizes: [URL: Int64] = [:],
         isSystemOrProtected: Bool,
         isCurrentlyRunning: Bool
     ) {
@@ -111,8 +82,17 @@ public struct InstalledAppRecord: Identifiable, Sendable, Equatable {
         self.appBundleBytes = appBundleBytes
         self.supportURLs = supportURLs
         self.supportBytes = supportBytes
+        self.supportSizes = supportSizes
         self.isSystemOrProtected = isSystemOrProtected
         self.isCurrentlyRunning = isCurrentlyRunning
+    }
+
+    public func withRunningState(_ isRunning: Bool) -> InstalledAppRecord {
+        InstalledAppRecord(
+            displayName: displayName, bundleIdentifier: bundleIdentifier, version: version,
+            bundleURL: bundleURL, appBundleBytes: appBundleBytes, supportURLs: supportURLs,
+            supportBytes: supportBytes, supportSizes: supportSizes, isSystemOrProtected: isSystemOrProtected, isCurrentlyRunning: isRunning
+        )
     }
 }
 

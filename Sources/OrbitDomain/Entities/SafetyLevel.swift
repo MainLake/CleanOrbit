@@ -16,22 +16,22 @@ public enum SafetyLevel: String, Sendable, Codable, CaseIterable, Comparable {
     public var humanBadgeTitle: String {
         switch self {
         case .safeAuto:
-            return "100% Seguro"
+            return String(localized: "Seguro")
         case .reviewRequired:
-            return "Revisión sugerida"
+            return String(localized: "Revisar")
         case .protected:
-            return "Protegido"
+            return String(localized: "Protegido")
         }
     }
 
     public var humanSafetyPromise: String {
         switch self {
         case .safeAuto:
-            return "Se regenera automáticamente sin cerrar tus cuentas ni borrar tus archivos personales."
+            return String(localized: "Se vuelve a crear. No cierra sesiones ni borra archivos tuyos.")
         case .reviewRequired:
-            return "Revisa antes de limpiar: puede incluir instaladores o archivos que quizá ya no necesites."
+            return String(localized: "Puede incluir algo que todavía uses.")
         case .protected:
-            return "Protegido por CleanOrbit para cuidar macOS y tu información personal."
+            return String(localized: "CleanOrbit no permite borrarlo.")
         }
     }
 

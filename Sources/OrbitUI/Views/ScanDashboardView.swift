@@ -1,7 +1,7 @@
 import OrbitDomain
 import SwiftUI
 
-/// Pantalla principal de Smart Clean y Limpieza Profunda.
+/// Pantalla de Limpieza rápida y Limpieza profunda.
 public struct ScanDashboardView: View {
     @Bindable private var viewModel: CleanScanViewModel
 
@@ -18,21 +18,51 @@ public struct ScanDashboardView: View {
                     CleanupResultBannerView(
                         result: cleanupResult,
                         isBusy: viewModel.isCleaning,
-                        onEmptyPendingTrash: {
-                            Task { await viewModel.emptyPendingTrashNow() }
-                        }
+                        isConfirming: $viewModel.isAwaitingPendingTrashConfirmation,
+                        onUndo: viewModel.canUndoLastCleanup ? { Task { await viewModel.undoLastCleanup() } } : nil,
+                        onRequestEmpty: viewModel.requestEmptyPendingTrash,
+                        onConfirmEmpty: { Task { await viewModel.emptyPendingTrashNow() } }
                     )
+                }
+
+                if let message = viewModel.undoMessage {
+                    FeedbackNoticeView(message: message, isWarning: viewModel.undoIsWarning)
+                }
+
+                let unreadableAreas = viewModel.report?.unreadableAreas ?? []
+                if !unreadableAreas.isEmpty && !viewModel.isScanning {
+                    UnreadableAreasNoticeView(areas: unreadableAreas)
                 }
 
                 if !viewModel.groupedCategories.isEmpty {
                     categoriesSection
-                } else if viewModel.report != nil && !viewModel.isScanning {
-                    cleanSlateCard
+                } else if viewModel.report != nil && !viewModel.isScanning && unreadableAreas.isEmpty {
+                    CleanSlateCardView()
+                }
+
+                if viewModel.report != nil, let insights = viewModel.insights {
+                    StorageInsightsSectionView(viewModel: insights, insights: viewModel.visibleInsights)
                 }
             }
             .padding(24)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let insights = viewModel.insights { PersonalFileFeedbackBar(viewModel: insights) }
+        }
         .navigationTitle(viewModel.mode.title)
+        .confirmationDialog(
+            "¿Borrar para siempre lo que está en la Papelera?",
+            isPresented: $viewModel.isAwaitingPermanentDeletionConfirmation
+        ) {
+            Button("Borrar para siempre y limpiar", role: .destructive) {
+                Task { await viewModel.performCleanup(permanentDeletionConfirmed: true) }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            let trashItems = viewModel.selectedTrashItems
+            let bytes = trashItems.reduce(Int64(0)) { $0 + $1.allocatedBytes }
+            Text("Vas a borrar \(OrbitCountFormatter.string(trashItems.count, "elemento", "elementos")) de la Papelera (\(OrbitByteFormatter.string(fromBytes: bytes))). No se puede deshacer. Lo demás que marcaste irá a la Papelera.")
+        }
     }
 
     private var heroHeaderCard: some View {
@@ -47,20 +77,23 @@ public struct ScanDashboardView: View {
                     Text(viewModel.mode.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 statusDescription
 
-                HStack(spacing: 12) {
-                    primaryActionButtons
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) { ScanActionButtonsView(viewModel: viewModel) }
+                        .lineLimit(1)
+                        .fixedSize()
 
                     Toggle(isOn: $viewModel.isDryRunEnabled) {
-                        Label("Simular (Dry Run)", systemImage: "shield.lefthalf.filled")
+                        Label("Solo simular", systemImage: "shield.lefthalf.filled")
                             .font(.caption.weight(.medium))
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .help("Prueba cuánto liberarías sin mover ni un solo archivo.")
+                    .help("Calcula cuánto se liberaría sin mover archivos.")
                 }
             }
             Spacer(minLength: 0)
@@ -80,62 +113,29 @@ public struct ScanDashboardView: View {
                 .font(.callout)
                 .foregroundStyle(OrbitTheme.accentCyan)
         } else if let report = viewModel.report {
-            Text("Encontramos **\(OrbitByteFormatter.string(fromBytes: report.totalDiscoveredBytes))** en \(report.items.count) elementos. Puedes enviarlos a la Papelera y luego liberarlos del disco con un clic.")
+            Text("Encontrados: **\(OrbitByteFormatter.string(fromBytes: report.totalDiscoveredBytes))** (\(OrbitCountFormatter.string(report.items.count, "elemento", "elementos"))). \(reviewHint)")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Analiza tu Mac en segundos sin procesos ocultos. Solo marcamos por defecto elementos **100% regenerables** que jamás borran tus fotos, documentos ni sesiones.")
+            Text("Viene marcado lo que las apps vuelven a crear. El resto lo eliges tú.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
     }
 
-    @ViewBuilder
-    private var primaryActionButtons: some View {
-        if viewModel.isScanning {
-            Button(role: .cancel) {
-                viewModel.cancelScan()
-            } label: {
-                Label("Detener análisis", systemImage: "xmark.circle")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        } else {
-            Button {
-                viewModel.startScan()
-            } label: {
-                Label(viewModel.report == nil ? "Escanear mi Mac" : "Volver a escanear", systemImage: "sparkles")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(OrbitTheme.accentIndigo)
-            .controlSize(.large)
-
-            if let report = viewModel.report, report.selectedBytes > 0 {
-                Button {
-                    Task { await viewModel.performCleanup() }
-                } label: {
-                    Label(
-                        viewModel.isDryRunEnabled
-                            ? "Simular \(OrbitByteFormatter.string(fromBytes: report.selectedBytes))"
-                            : "Limpiar \(OrbitByteFormatter.string(fromBytes: report.selectedBytes))",
-                        systemImage: viewModel.isDryRunEnabled ? "eye" : "trash"
-                    )
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(OrbitTheme.safeGreen)
-                .controlSize(.large)
-                .disabled(viewModel.isCleaning)
-            }
-        }
+    private var reviewHint: String {
+        let pending = viewModel.bytesAwaitingReview
+        guard pending > 0 else { return String(localized: "Se enviarán a la Papelera.") }
+        return String(localized: "Quedan \(OrbitByteFormatter.string(fromBytes: pending)) sin marcar.")
     }
 
     private var categoriesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Detalle transparente de lo encontrado")
+                Text("Lo que encontramos")
                     .font(.headline)
                 Spacer()
-                Button("Seleccionar solo 100% Seguros") {
+                Button("Marcar solo lo seguro") {
                     viewModel.selectOnlySafeAuto()
                 }
                 .buttonStyle(.link)
@@ -153,21 +153,5 @@ public struct ScanDashboardView: View {
                 )
             }
         }
-    }
-
-    private var cleanSlateCard: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.largeTitle)
-                .foregroundStyle(OrbitTheme.safeGreen)
-            Text("Tu Mac está libre de basura en esta sección")
-                .font(.headline)
-            Text("No quedan archivos temporales innecesarios pendientes de limpiar.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(32)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 16))
     }
 }

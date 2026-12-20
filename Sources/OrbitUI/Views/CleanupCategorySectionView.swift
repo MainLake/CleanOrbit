@@ -37,6 +37,11 @@ public struct CleanupCategorySectionView: View {
         return !selectable.isEmpty && selectable.allSatisfy(\.isSelected)
     }
 
+    private var selectionSymbol: String {
+        if areAllSelectableChecked { return "checkmark.circle.fill" }
+        return selectedBytesInCategory > 0 ? "minus.circle.fill" : "circle"
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerRow
@@ -75,12 +80,13 @@ public struct CleanupCategorySectionView: View {
             Button {
                 onSetAllInCategory(!areAllSelectableChecked)
             } label: {
-                Image(systemName: areAllSelectableChecked ? "checkmark.circle.fill" : "circle")
+                Image(systemName: selectionSymbol)
                     .font(.title3)
-                    .foregroundStyle(areAllSelectableChecked ? OrbitTheme.accentCyan : .secondary)
+                    .foregroundStyle(selectedBytesInCategory > 0 ? OrbitTheme.accentCyan : .secondary)
             }
             .buttonStyle(.plain)
             .help("Marcar o desmarcar esta categoría")
+            .selectionAccessibility(category.humanTitle, isSelected: areAllSelectableChecked)
 
             Image(systemName: category.symbolName)
                 .font(.title3)
@@ -114,15 +120,19 @@ public struct CleanupCategorySectionView: View {
                         .font(.caption2)
                         .foregroundStyle(OrbitTheme.safeGreen)
                 } else {
-                    Text("Revisión opcional")
+                    Text("Nada marcado")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Button { withAnimation(.snappy(duration: 0.25)) { isExpanded.toggle() } } label: {
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "Ocultar detalle de \(category.humanTitle)" : "Ver detalle de \(category.humanTitle)")
         }
         .padding(16)
     }

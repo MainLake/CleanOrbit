@@ -83,10 +83,10 @@ struct InfrastructureSafetyAndRulesTests {
 
         let context = ScanContext(homeDirectory: fakeHome, mode: .deepClean, minimumReportableBytes: 1024)
 
-        let trashFound = await TrashCanRule().scan(context: context)
+        let trashFound = try await TrashCanRule().scan(context: context)
         #expect(trashFound.count == 1)
 
-        let browserFound = await BrowserCachesRule().scan(context: context)
+        let browserFound = try await BrowserCachesRule().scan(context: context)
         #expect(browserFound.count == 1)
         #expect(browserFound.first?.title.contains("Profile 2") == true)
         #expect(FileManager.default.fileExists(atPath: chromePasswords.path))
@@ -96,7 +96,7 @@ struct InfrastructureSafetyAndRulesTests {
         #expect(devFound.first?.title.contains("Xcode") == true)
 
         let oldLargeRule = LargeOldDownloadsRule(minimumLargeFileBytes: 500_000, minimumAgeDays: 30)
-        let largeFound = await oldLargeRule.scan(context: context)
+        let largeFound = try await oldLargeRule.scan(context: context)
         #expect(largeFound.count == 1)
         #expect(largeFound.first?.url.lastPathComponent == "BackupViejo.zip")
     }
@@ -115,7 +115,7 @@ struct InfrastructureSafetyAndRulesTests {
         try Data(repeating: 0x22, count: 512_000).write(to: bigDir.appendingPathComponent("b.bin"))
 
         let scanner = APFSSpaceMapScanner(safetyValidator: SystemPathGuard(homeDirectory: fakeHome))
-        let rootNode = try #require(await scanner.scanDirectory(at: fakeHome, maxChildrenPerLevel: 10, maxDepth: 1))
+        let rootNode = try #require(await scanner.scanDirectory(at: fakeHome, maxChildrenPerLevel: 10))
 
         #expect(rootNode.children.count == 2)
         #expect(rootNode.children.first?.name == "HeavyFolder")

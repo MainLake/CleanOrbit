@@ -2,72 +2,62 @@ import Foundation
 import Observation
 import OrbitDomain
 
-/// ViewModel desacoplado que coordina Smart Clean y Limpieza Profunda.
+/// ViewModel desacoplado que coordina Limpieza rápida y Limpieza profunda.
 @MainActor
 @Observable
 public final class CleanScanViewModel {
     public private(set) var mode: ScanMode
     public private(set) var isScanning = false
-    public private(set) var isCleaning = false
+    public internal(set) var isCleaning = false
     public private(set) var currentRuleLabel = ""
     public private(set) var scanProgress: Double = 0
     public private(set) var liveDiscoveredBytes: Int64 = 0
-    public private(set) var report: ScanReport?
-    public private(set) var lastCleanupResult: CleanupExecutionResult?
+    public internal(set) var report: ScanReport?
+    public internal(set) var lastCleanupResult: CleanupExecutionResult?
+    public internal(set) var undoMessage: String?
+    public internal(set) var undoIsWarning = false
     public var isDryRunEnabled = false
+    public var isAwaitingPermanentDeletionConfirmation = false
+    public var isAwaitingPendingTrashConfirmation = false
 
     private let runScanUseCase: RunScanUseCase
     private let executeCleanupUseCase: ExecuteCleanupUseCase
     private let runningAppsProvider: any RunningAppsProvider
-    private let onStorageChanged: @MainActor () async -> Void
-    private var scanTask: Task<Void, Never>?
+    public let insights: StorageInsightsViewModel?
+    let history: CleanupHistoryUseCase?
+    let onStorageChanged: @MainActor () async -> Void
+    var lastCleanedItems: [CleanupItem] = []
+    var lastHistoryEntryID: UUID?
+    var scanTask: Task<Void, Never>?
 
     public init(
         mode: ScanMode,
         runScanUseCase: RunScanUseCase,
         executeCleanupUseCase: ExecuteCleanupUseCase,
         runningAppsProvider: any RunningAppsProvider,
+        insights: StorageInsightsViewModel? = nil,
+        history: CleanupHistoryUseCase? = nil,
         onStorageChanged: @escaping @MainActor () async -> Void = {}
     ) {
         self.mode = mode
         self.runScanUseCase = runScanUseCase
         self.executeCleanupUseCase = executeCleanupUseCase
         self.runningAppsProvider = runningAppsProvider
+        self.insights = insights
+        self.history = history
         self.onStorageChanged = onStorageChanged
-    }
-
-    public var ringState: OrbitalRingView.VisualState {
-        if isScanning {
-            return .scanning(progress: scanProgress, liveBytes: liveDiscoveredBytes)
-        }
-        if let result = lastCleanupResult, (report?.items.isEmpty ?? true) {
-            return .cleaned(freedBytes: result.freedBytes, wasDryRun: result.isDryRun)
-        }
-        if let report {
-            return .ready(selectedBytes: report.selectedBytes, totalBytes: report.totalDiscoveredBytes)
-        }
-        return .idle
-    }
-
-    public var groupedCategories: [(category: CleanupCategory, items: [CleanupItem], totalBytes: Int64)] {
-        guard let report else { return [] }
-        return CleanupCategory.allCases.compactMap { category in
-            let matching = report.items(in: category)
-            guard !matching.isEmpty else { return nil }
-            let sum = matching.reduce(0) { $0 + $1.allocatedBytes }
-            return (category, matching, sum)
-        }
-        .sorted { $0.totalBytes > $1.totalBytes }
     }
 
     public func startScan() {
         scanTask?.cancel()
         isScanning = true
         lastCleanupResult = nil
+        undoMessage = nil
         scanProgress = 0.05
         liveDiscoveredBytes = 0
-        currentRuleLabel = "Preparando análisis seguro..."
+        currentRuleLabel = String(localized: "Preparando el análisis…")
 
+        insights?.load()
         let targetMode = mode
         let useCase = runScanUseCase
 
@@ -78,7 +68,7 @@ public final class CleanScanViewModel {
                 case .started:
                     scanProgress = 0.08
                 case .ruleFinished(let ruleName, let completed, let total, let bytesSoFar):
-                    currentRuleLabel = "Revisando: \(ruleName)"
+                    currentRuleLabel = String(localized: "Revisando: \(ruleName)")
                     liveDiscoveredBytes = bytesSoFar
                     scanProgress = total > 0 ? Double(completed) / Double(total) : 1.0
                 case .finished(let finalReport):
@@ -87,12 +77,14 @@ public final class CleanScanViewModel {
                     currentRuleLabel = ""
                 }
             }
-            isScanning = false
+            // Un análisis cancelado no debe apagar el indicador del que lo reemplazó.
+            if !Task.isCancelled { isScanning = false }
         }
     }
 
     public func cancelScan() {
         scanTask?.cancel()
+        insights?.cancelLoading()
         isScanning = false
         currentRuleLabel = ""
     }
@@ -138,14 +130,27 @@ public final class CleanScanViewModel {
         report = current
     }
 
-    public func performCleanup() async {
-        guard let current = report, current.selectedCount > 0, !isCleaning else { return }
+    /// Sin confirmación explícita, los elementos que ya están en la Papelera se omiten.
+    /// `categories` limita la limpieza a lo que el usuario está viendo en ese momento.
+    public func performCleanup(
+        permanentDeletionConfirmed: Bool = false, only categories: Set<CleanupCategory>? = nil, title: String? = nil
+    ) async {
+        guard let current = report, !isCleaning else { return }
+        let candidates = current.items.filter { $0.isSelected && categories?.contains($0.category) ?? true }
+        guard !candidates.isEmpty else { return }
         isCleaning = true
         defer { isCleaning = false }
 
-        let options = CleanupExecutionOptions(isDryRun: isDryRunEnabled, skipRunningApps: true)
-        let result = await executeCleanupUseCase.execute(items: current.items, options: options)
+        let options = CleanupExecutionOptions(
+            isDryRun: isDryRunEnabled,
+            skipRunningApps: true,
+            allowPermanentDeletion: permanentDeletionConfirmed
+        )
+        let result = await executeCleanupUseCase.execute(items: candidates, options: options)
         lastCleanupResult = result
+        undoMessage = nil
+        lastCleanedItems = result.isDryRun ? [] : candidates.filter { result.cleanedItemIDs.contains($0.id) }
+        lastHistoryEntryID = await history?.record(title: title ?? mode.title, items: result.historyItems)
 
         if !result.isDryRun && !result.cleanedItemIDs.isEmpty {
             var updated = current
@@ -155,25 +160,15 @@ public final class CleanScanViewModel {
         }
     }
 
+    /// Borra para siempre lo recién enviado a la Papelera. La vista debe pedir antes confirmación.
     public func emptyPendingTrashNow() async {
         guard let last = lastCleanupResult, !last.pendingTrashLocations.isEmpty, !isCleaning else { return }
         isCleaning = true
         defer { isCleaning = false }
 
-        let purgedBytes = await executeCleanupUseCase.purgePendingTrashItems(
-            last.pendingTrashLocations,
-            expectedBytes: last.bytesPendingInTrash
-        )
-        if purgedBytes > 0 {
-            lastCleanupResult = CleanupExecutionResult(
-                isDryRun: false,
-                cleanedItemIDs: last.cleanedItemIDs,
-                freedBytes: last.freedBytes,
-                physicallyFreedBytes: last.physicallyFreedBytes + purgedBytes,
-                pendingTrashLocations: [],
-                skippedReasons: last.skippedReasons,
-                failures: last.failures
-            )
+        let updated = await executeCleanupUseCase.purgePendingTrash(from: last)
+        lastCleanupResult = updated
+        if updated.physicallyFreedBytes > last.physicallyFreedBytes {
             await onStorageChanged()
         }
     }

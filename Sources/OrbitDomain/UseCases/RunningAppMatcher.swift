@@ -1,0 +1,27 @@
+import Foundation
+
+/// Relaciona un hallazgo con una app abierta por bundle ID o, si no se conoce, por el nombre de su carpeta.
+enum RunningAppMatcher {
+    private static let appDataRoots: Set<String> = ["application support", "caches", "logs"]
+
+    static func match(
+        item: CleanupItem,
+        runningApps: [String: String]
+    ) -> (bundleID: String, name: String)? {
+        if let bundleID = item.associatedBundleIdentifier {
+            if let name = runningApps[bundleID] { return (bundleID, name) }
+            // Procesos auxiliares: "com.empresa.app.ShipIt" pertenece a "com.empresa.app".
+            let parent = runningApps.keys
+                .filter { bundleID.lowercased().hasPrefix($0.lowercased() + ".") }
+                .max { $0.count < $1.count }
+            if let parent, let name = runningApps[parent] { return (parent, name) }
+        }
+
+        let components = item.url.standardizedFileURL.pathComponents.map { $0.lowercased() }
+        guard let rootIndex = components.firstIndex(where: appDataRoots.contains),
+              components.indices.contains(rootIndex + 1) else { return nil }
+        let folder = components[rootIndex + 1]
+        guard let found = runningApps.first(where: { $0.value.lowercased() == folder }) else { return nil }
+        return (found.key, found.value)
+    }
+}

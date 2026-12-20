@@ -28,6 +28,15 @@ public struct ScanContext: Sendable {
     }
 }
 
+/// macOS no permitió leer parte de lo que revisa una regla. Conserva lo que sí se pudo analizar.
+public struct ScanAccessError: Error, Sendable {
+    public let partialItems: [CleanupItem]
+
+    public init(partialItems: [CleanupItem] = []) {
+        self.partialItems = partialItems
+    }
+}
+
 /// Contrato abierto para agregar detectores de basura (Open/Closed Principle).
 public protocol ScannerRule: Sendable {
     var id: String { get }
@@ -35,14 +44,44 @@ public protocol ScannerRule: Sendable {
     var category: CleanupCategory { get }
     var supportedModes: Set<ScanMode> { get }
 
-    func scan(context: ScanContext) async -> [CleanupItem]
+    /// Lanza `ScanAccessError` si no pudo leer una carpeta; una carpeta inexistente no es un error.
+    func scan(context: ScanContext) async throws -> [CleanupItem]
 }
 
 /// Guardián central de rutas críticas del sistema y datos personales.
 public protocol PathSafetyValidator: Sendable {
     func validateDeletion(of url: URL) -> PathValidationResult
+    /// Variante para desinstalar: puede aceptar la carpeta de datos de una app concreta.
+    func validateAppDataRemoval(of url: URL) -> PathValidationResult
+    /// Variante para un archivo personal suelto que el usuario eligió y confirmó.
+    func validatePersonalFileRemoval(of url: URL) -> PathValidationResult
+    /// Variante para el mapa del disco: un solo elemento que el usuario eligió y confirmó.
+    func manualRemoval(of url: URL) -> ManualRemoval
+    /// Comando o arranque automático de un programa de terminal. Solo para desinstalarlo.
+    func validateToolLinkRemoval(of url: URL) -> PathValidationResult
     func isInsideUserTrash(_ url: URL) -> Bool
     func classify(url: URL) -> SafetyLevel
+}
+
+public extension PathSafetyValidator {
+    func validateAppDataRemoval(of url: URL) -> PathValidationResult {
+        validateDeletion(of: url)
+    }
+
+    func validatePersonalFileRemoval(of url: URL) -> PathValidationResult {
+        .blocked(reason: String(localized: "CleanOrbit no borra archivos personales."))
+    }
+
+    func validateToolLinkRemoval(of url: URL) -> PathValidationResult {
+        validateDeletion(of: url)
+    }
+
+    func manualRemoval(of url: URL) -> ManualRemoval {
+        switch validateDeletion(of: url) {
+        case .allowed: return .allowed
+        case .blocked(let reason): return .blocked(reason: reason)
+        }
+    }
 }
 
 /// Proveedor de métricas reales del disco APFS y estado de permisos.
@@ -68,10 +107,13 @@ public struct TrashItemFailure: Sendable, Equatable, Identifiable {
 public struct TrashedItemRecord: Sendable, Equatable {
     public let originalURL: URL
     public let trashedURL: URL?
+    /// Identifica el archivo en disco para poder devolverlo con seguridad.
+    public let fileNumber: UInt64?
 
-    public init(originalURL: URL, trashedURL: URL?) {
+    public init(originalURL: URL, trashedURL: URL?, fileNumber: UInt64? = nil) {
         self.originalURL = originalURL
         self.trashedURL = trashedURL
+        self.fileNumber = fileNumber
     }
 }
 
@@ -110,9 +152,14 @@ public protocol RunningAppsProvider: Sendable {
     func terminateGracefully(bundleIdentifier: String) async -> Bool
 }
 
-/// Escáner jerárquico para el módulo visual Space Map.
+/// Escáner jerárquico para el mapa del disco.
 public protocol SpaceMapScanner: Sendable {
-    func scanDirectory(at rootURL: URL, maxChildrenPerLevel: Int, maxDepth: Int) async -> SpaceNode?
+    /// `onProgress` recibe la fracción completada (0...1), siempre creciente.
+    func scanDirectory(
+        at rootURL: URL,
+        maxChildrenPerLevel: Int,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async -> SpaceNode?
 }
 
 /// Escáner para el Desinstalador Completo y Cazador de Huérfanos.

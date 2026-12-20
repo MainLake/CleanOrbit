@@ -8,10 +8,14 @@ import SwiftUI
 @MainActor
 final class AppCompositionRoot {
     let shellViewModel: OrbitShellViewModel
+    let onboardingViewModel = OnboardingViewModel(store: UserDefaultsOnboardingStore())
+    let settingsViewModel = SettingsViewModel(store: UserDefaultsLanguageStore())
+    let recoveryViewModel: RecoveryViewModel
     let smartCleanViewModel: CleanScanViewModel
     let deepCleanViewModel: CleanScanViewModel
     let spaceMapViewModel: SpaceMapViewModel
     let uninstallerViewModel: UninstallerViewModel
+    let historyViewModel: CleanupHistoryViewModel
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -32,6 +36,10 @@ final class AppCompositionRoot {
             trashService: trashService,
             runningAppsProvider: runningAppsProvider
         )
+        let history = CleanupHistoryUseCase(
+            store: FileCleanupHistoryStore(homeDirectory: home),
+            restorer: WorkspaceTrashRestorer(homeDirectory: home)
+        )
         let spaceMapScanner = APFSSpaceMapScanner(safetyValidator: pathGuard)
         let appInventoryScanner = MacAppInventoryScanner(
             homeDirectory: home,
@@ -45,34 +53,76 @@ final class AppCompositionRoot {
             await shellVM?.refreshSystemStatus()
         }
 
-        self.smartCleanViewModel = CleanScanViewModel(
+        let smartCleanVM = CleanScanViewModel(
             mode: .smartClean,
             runScanUseCase: runScanUseCase,
             executeCleanupUseCase: executeCleanupUseCase,
             runningAppsProvider: runningAppsProvider,
+            history: history,
             onStorageChanged: refreshDiskCallback
         )
-        self.deepCleanViewModel = CleanScanViewModel(
+        let insightsVM = StorageInsightsViewModel(
+            provider: MacStorageInsightsProvider(homeDirectory: home),
+            trashFile: TrashPersonalFileUseCase(safetyValidator: pathGuard, trashService: trashService, history: history),
+            onStorageChanged: refreshDiskCallback
+        )
+        let deepCleanVM = CleanScanViewModel(
             mode: .deepClean,
             runScanUseCase: runScanUseCase,
             executeCleanupUseCase: executeCleanupUseCase,
             runningAppsProvider: runningAppsProvider,
+            insights: insightsVM,
+            history: history,
             onStorageChanged: refreshDiskCallback
         )
-        self.spaceMapViewModel = SpaceMapViewModel(
+        let recoveryVM = RecoveryViewModel(
+            scan: deepCleanVM,
+            history: history,
+            executeCleanupUseCase: executeCleanupUseCase,
+            diskMetricsProvider: diskProvider,
+            onStorageChanged: refreshDiskCallback
+        )
+        let spaceMapVM = SpaceMapViewModel(
             scanner: spaceMapScanner,
             safetyValidator: pathGuard,
             trashService: trashService,
             homeDirectory: home,
+            history: history,
             onStorageChanged: refreshDiskCallback
         )
-        self.uninstallerViewModel = UninstallerViewModel(
+        let toolScanner = MacTerminalToolScanner(homeDirectory: home, safetyValidator: pathGuard)
+        let terminalToolsVM = TerminalToolsViewModel(
+            scanner: toolScanner,
+            uninstallTool: UninstallTerminalToolUseCase(
+                scanner: toolScanner, agentController: LaunchAgentController(),
+                safetyValidator: pathGuard, trashService: trashService, history: history
+            ),
+            onStorageChanged: refreshDiskCallback
+        )
+        let uninstallerVM = UninstallerViewModel(
             inventoryScanner: appInventoryScanner,
             safetyValidator: pathGuard,
             trashService: trashService,
             runningAppsProvider: runningAppsProvider,
+            terminalTools: terminalToolsVM,
+            history: history,
             onStorageChanged: refreshDiskCallback
         )
+        self.recoveryViewModel = recoveryVM
+        self.smartCleanViewModel = smartCleanVM
+        self.deepCleanViewModel = deepCleanVM
+        self.spaceMapViewModel = spaceMapVM
+        self.uninstallerViewModel = uninstallerVM
+        self.historyViewModel = CleanupHistoryViewModel(history: history) { restored in
+            // Las demás pantallas no deben seguir mostrando como limpiado lo que ya volvió a su sitio.
+            smartCleanVM.applyRestored(restored)
+            deepCleanVM.applyRestored(restored)
+            insightsVM.applyRestored(restored)
+            spaceMapVM.reloadIfLoaded()
+            await recoveryVM.refreshTotals()
+            await refreshDiskCallback()
+            await uninstallerVM.reloadIfLoaded()
+        }
     }
 }
 
@@ -96,12 +146,32 @@ struct CleanOrbitApp: App {
         WindowGroup("CleanOrbit") {
             OrbitRootView(
                 shellViewModel: container.shellViewModel,
+                onboardingViewModel: container.onboardingViewModel,
+                recoveryViewModel: container.recoveryViewModel,
                 smartCleanViewModel: container.smartCleanViewModel,
                 deepCleanViewModel: container.deepCleanViewModel,
                 spaceMapViewModel: container.spaceMapViewModel,
-                uninstallerViewModel: container.uninstallerViewModel
+                uninstallerViewModel: container.uninstallerViewModel,
+                historyViewModel: container.historyViewModel
             )
         }
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .help) {
+                Button("Ver la bienvenida") { container.onboardingViewModel.showAgain() }
+            }
+            CommandGroup(before: .sidebar) {
+                ForEach(Array(OrbitSection.allCases.enumerated()), id: \.element) { index, section in
+                    Button(section.title) { container.shellViewModel.selectedSection = section }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                }
+                Divider()
+            }
+        }
+
+        Settings {
+            OrbitSettingsView(viewModel: container.settingsViewModel)
+        }
     }
 }

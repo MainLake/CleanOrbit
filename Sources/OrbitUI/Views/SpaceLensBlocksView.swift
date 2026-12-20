@@ -1,19 +1,20 @@
 import OrbitDomain
 import SwiftUI
 
-/// Mapa visual tipo mosaico proporcional (estilo Space Lens) para identificar al instante los mayores consumidores.
+/// Mapa visual tipo mosaico proporcional para identificar al instante los mayores consumidores.
 public struct SpaceLensBlocksView: View {
     private let nodes: [SpaceNode]
     private let totalBytes: Int64
     private let onSelectNode: (SpaceNode) -> Void
 
     private static let tileColors: [Color] = [
+        // Lo bastante oscuros para leer el texto blanco.
         OrbitTheme.accentIndigo,
-        OrbitTheme.accentCyan,
-        Color(red: 0.25, green: 0.56, blue: 0.96),
-        Color(red: 0.45, green: 0.34, blue: 0.92),
-        Color(red: 0.16, green: 0.68, blue: 0.72),
-        Color(red: 0.32, green: 0.48, blue: 0.80)
+        Color(red: 0.03, green: 0.45, blue: 0.68),
+        Color(red: 0.14, green: 0.41, blue: 0.82),
+        Color(red: 0.45, green: 0.34, blue: 0.86),
+        Color(red: 0.04, green: 0.46, blue: 0.50),
+        Color(red: 0.28, green: 0.42, blue: 0.70)
     ]
 
     public init(
@@ -28,18 +29,20 @@ public struct SpaceLensBlocksView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Vista rápida de mayores consumidores")
+            Text("Lo que más ocupa")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             GeometryReader { geo in
+                let widths = ProportionalTileLayout.widths(
+                    weights: nodes.map { Double($0.allocatedBytes) }, totalWidth: geo.size.width, spacing: 6, minimum: 92
+                )
                 HStack(spacing: 6) {
                     ForEach(Array(nodes.enumerated()), id: \.element.id) { idx, node in
                         let rawShare = CGFloat(node.allocatedBytes) / CGFloat(totalBytes)
-                        let clampedWidth = max(92, (geo.size.width - CGFloat(nodes.count - 1) * 6) * rawShare)
 
                         Button {
-                            if node.isDirectory { onSelectNode(node) }
+                            if node.isDirectory { onSelectNode(node) } else { OrbitDesktopActions.revealInFinder(node.url) }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
@@ -50,7 +53,7 @@ public struct SpaceLensBlocksView: View {
                                         .foregroundStyle(.white.opacity(0.9))
                                 }
                                 Spacer()
-                                Text(node.name)
+                                Text(node.displayName)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
@@ -59,15 +62,15 @@ public struct SpaceLensBlocksView: View {
                                     .foregroundStyle(.white.opacity(0.85))
                             }
                             .padding(10)
-                            .frame(width: clampedWidth, height: 86)
-                            .frame(maxWidth: idx == 0 ? .infinity : clampedWidth)
+                            .frame(width: widths[idx], height: 86)
                             .background(
                                 Self.tileColors[idx % Self.tileColors.count].gradient,
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                             )
                         }
                         .buttonStyle(.plain)
-                        .help("\(node.name) — \(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))")
+                        .accessibilityLabel("\(node.displayName), \(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))")
+                        .help("\(node.displayName): \(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))")
                     }
                 }
             }

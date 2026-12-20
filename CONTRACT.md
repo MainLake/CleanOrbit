@@ -1,45 +1,55 @@
-# Contrato Fundacional del Proyecto — CleanOrbit
+# Normas de CleanOrbit
 
-> Este documento define las reglas no negociables de producto, experiencia de usuario, seguridad y arquitectura de software de **CleanOrbit**. Todo pull request o nuevo módulo debe respetar este contrato.
+Estas normas de producto, seguridad y arquitectura se aplican a todo el código. Un pull request que no las cumpla no se puede aceptar.
 
----
+## Producto
 
-## 1. Visión y Propósito
+CleanOrbit es una app nativa de macOS, gratuita y de código abierto, para recuperar espacio en el disco. Está pensada sobre todo para Macs de 256 o 512 GB.
 
-**CleanOrbit** es una aplicación nativa para macOS, **100% gratuita y Open Source**, diseñada para recuperar almacenamiento y mantener el sistema limpio de forma intuitiva, rápida y segura — especialmente en equipos con almacenamiento limitado (256 GB / 512 GB).
+- No tiene suscripciones ni funciones de pago.
+- Solo se ejecuta cuando el usuario la abre. No instala procesos en segundo plano.
+- Está escrita para personas sin conocimientos técnicos. Cada elemento dice qué es, de qué app viene y qué pasa al borrarlo. Una ruta del sistema no basta como explicación.
 
-### Principios frente a alternativas comerciales (como CleanMyMac)
-1. **Cero suscripciones ni muros de pago.**
-2. **Cero *bloatware* ni procesos ocultos:** CleanOrbit solo se ejecuta cuando el usuario la abre. No instala *daemons* residentes innecesarios que consuman RAM o batería.
-3. **Transparencia radical para personas no técnicas:** Ningún elemento se muestra únicamente como una ruta críptica de sistema. Todo hallazgo explica en lenguaje humano qué es, a qué aplicación pertenece y qué pasa si se limpia.
+## Seguridad de los archivos
 
----
+### Niveles
 
-## 2. Garantías de Seguridad (*Zero-Brick Contract*)
+Cada elemento tiene un `SafetyLevel`:
 
-1. **Clasificación estricta (`SafetyLevel`):**
-   - `safeAuto` (Verde): Archivos 100% regenerables sin pérdida de sesiones, contraseñas ni documentos. Seleccionados por defecto en *Smart Clean*.
-   - `reviewRequired` (Ámbar): Archivos potencialmente prescindibles que requieren confirmación explícita del usuario (desmarcados por defecto).
-   - `protected` (Bloqueado): Rutas del sistema operativo, SIP, llaveros (`Keychains`), documentos personales, fotos, cookies/sesiones activas y configuraciones críticas. Protegidas de forma inmutable por `SystemPathGuard`.
-2. **Papelera primero (*Trash-First Policy*):** Por defecto, los archivos se envían a la Papelera de macOS para permitir recuperación inmediata ante cualquier duda.
-3. **Respeto a aplicaciones abiertas:** Nunca borrar cachés activos de una aplicación en ejecución sin advertir o permitir omitirla.
-4. **Precisión en APFS e iCloud:** Medir siempre el tamaño físico real asignado en disco (`totalFileAllocatedSizeKey`) e ignorar archivos desalojados en la nube de iCloud Drive que no ocupan espacio local.
-5. **Modo Simulación (*Dry Run*):** Toda operación de limpieza soporta ejecución simulada sin modificar el disco.
+- `safeAuto`: se vuelve a crear solo y borrarlo no hace perder sesiones, contraseñas ni documentos. Sale marcado en Limpieza rápida.
+- `reviewRequired`: puede que sobre, pero lo decide el usuario. Sale sin marcar.
+- `protected`: sistema operativo, llaveros, documentos, fotos, sesiones y ajustes importantes. `SystemPathGuard` impide borrarlo.
 
----
+### Excepciones
 
-## 3. Clean Architecture y Reglas de Código
+Las reglas de limpieza solo tienen una excepción dentro de Documentos: las carpetas que un proyecto de código puede regenerar (`node_modules`, `.next`, `.build`, `target`). Al lado tiene que estar el archivo que permite recrearlas, y siempre son `reviewRequired`.
 
-El proyecto aplica **Clean Architecture** estricta verificada por el compilador mediante módulos separados en Swift Package Manager:
+Las demás excepciones exigen que el usuario elija un elemento y lo confirme. Las reglas de limpieza no pueden usarlas:
 
-- **`OrbitDomain`**: Entidades inmutables, casos de uso y protocolos (`ScannerRule`, `PathSafetyValidator`, `FileSystemGateway`, `TrashService`, `RunningAppsProvider`). Cero dependencias de UI o acceso directo a disco.
-- **`OrbitInfrastructure`**: Motor asíncrono APFS, `SystemPathGuard`, integración con Papelera nativa (`FileManager.trashItem`), detector de apps activas (`NSRunningApplication`) y catálogo modular de reglas de detección.
-- **`OrbitUI`**: Sistema de diseño reutilizable, vistas SwiftUI declarativas y ViewModels ligeros con `@Observable`.
-- **`CleanOrbitApp`**: Punto de entrada (`CompositionRoot`) donde se ensamblan e inyectan las dependencias explícitamente.
+- Archivos personales sueltos (`validatePersonalFileRemoval`). Se envían a la Papelera de uno en uno. No se aceptan carpetas, enlaces, `~/Library` ni el interior de paquetes, como fototecas o proyectos. CleanOrbit nunca los marca ni los propone en grupo.
+- Mapa del disco (`manualRemoval`). Permite enviar a la Papelera un elemento de Documentos, Escritorio, Imágenes, Películas o Música, o la carpeta oculta de una herramienta. Siguen bloqueados esas carpetas principales, el interior de paquetes, la fototeca, las credenciales (`.ssh`, `.gnupg`, `.aws`…), los archivos ocultos sueltos de la carpeta personal y los datos internos de `~/Library`.
+- Programas de terminal. Solo se ofrecen si un comando de `~/.local/bin` o `~/bin`, o un arranque de `~/Library/LaunchAgents`, apunta a su carpeta y a ninguna otra. Antes de moverlos se comprueban otra vez y se detienen; si siguen en marcha, no se mueve nada. Los archivos de la terminal (`.zshrc`, `.zprofile`…) no se modifican, solo se informa.
 
-### Antipatrones Prohibidos
-- Prohibidos los *God ViewModels* o vistas mayores a ~180 líneas.
-- Prohibidos los *singletons* mutables globales ocultos.
-- Prohibido bloquear el `MainActor` con operaciones de disco.
-- Prohibido usar `try!` / `as!` / *force unwraps* en código de producción.
-- Prohibido ejecutar pruebas unitarias contra carpetas reales del usuario; todo test debe operar sobre directorios temporales aislados o dobles de prueba.
+### Borrado
+
+- Los archivos van a la Papelera. Borrarlos para siempre necesita otra confirmación.
+- No se borran los cachés de una app abierta sin avisar o permitir omitirla.
+- Los tamaños son los que cada archivo ocupa de verdad en el disco. Los archivos de iCloud que no están descargados no cuentan.
+- Toda limpieza se puede simular sin modificar el disco.
+
+## Arquitectura
+
+El proyecto sigue Clean Architecture. Cada capa es un módulo de Swift Package Manager, así que el compilador impide las dependencias que no corresponden:
+
+- `OrbitDomain`: entidades, casos de uso y protocolos como `ScannerRule`, `PathSafetyValidator` y `TrashService`. No depende de la interfaz ni accede al disco.
+- `OrbitInfrastructure`: análisis del disco, `SystemPathGuard`, Papelera, detección de apps abiertas y reglas de limpieza.
+- `OrbitUI`: componentes, vistas de SwiftUI y ViewModels con `@Observable`.
+- `CleanOrbitApp`: punto de entrada. `AppCompositionRoot` crea las dependencias y las conecta.
+
+### Lo que no se acepta
+
+- Archivos de más de unas 180 líneas o ViewModels que lo hacen todo.
+- *Singletons* globales que cambian de estado.
+- Trabajo de disco en el `MainActor`.
+- `try!`, `as!` o desempaquetado forzado en el código de la app.
+- Pruebas que toquen carpetas reales del usuario. Usa directorios temporales o dobles de prueba.

@@ -1,133 +1,99 @@
+import Darwin
 import Foundation
 
 /// Métrica física calculada sobre un directorio o archivo en APFS.
 public struct DirectoryFootprint: Sendable, Equatable {
-    public let allocatedBytes: Int64
-    public let fileCount: Int
-    public let latestModificationDate: Date?
+    public private(set) var allocatedBytes: Int64 = 0
+    public private(set) var fileCount = 0
+    public private(set) var latestModificationDate: Date?
+    /// Carpetas que macOS no permitió leer: si hay alguna, `allocatedBytes` es un mínimo.
+    public private(set) var unreadableFolderCount = 0
 
-    public init(allocatedBytes: Int64, fileCount: Int, latestModificationDate: Date?) {
-        self.allocatedBytes = allocatedBytes
-        self.fileCount = fileCount
-        self.latestModificationDate = latestModificationDate
+    public init() {}
+
+    mutating func addFile(bytes: Int64, modifiedAt: Date) {
+        allocatedBytes += bytes
+        fileCount += 1
+        latestModificationDate = max(latestModificationDate ?? modifiedAt, modifiedAt)
+    }
+
+    mutating func addUnreadableFolder() {
+        unreadableFolderCount += 1
     }
 }
 
-/// Motor de lectura física en APFS que ignora enlaces simbólicos externos y archivos sin descargar en iCloud.
+/// Medición física con `fts`, que lee todos los metadatos en una sola llamada por archivo.
+/// No sigue enlaces simbólicos, no sale del volumen y no cuenta archivos sin descargar de iCloud (ocupan 0 bloques).
 public enum APFSFileScanner {
-    private static let resourceKeys: Set<URLResourceKey> = [
-        .isRegularFileKey,
-        .isDirectoryKey,
-        .isSymbolicLinkKey,
-        .totalFileAllocatedSizeKey,
-        .fileAllocatedSizeKey,
-        .fileSizeKey,
-        .ubiquitousItemDownloadingStatusKey,
-        .contentModificationDateKey
-    ]
+    private static let bytesPerBlock: Int64 = 512
+
+    private struct FileIdentity: Hashable {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    /// Lo que encuentra `walk`. Cada `enterDirectory` tiene su `leaveDirectory`.
+    enum WalkEvent {
+        case enterDirectory(name: String)
+        case leaveDirectory(isReadable: Bool)
+        case file(name: String, bytes: Int64, modifiedAt: Date)
+        case unreadableItem(name: String)
+    }
 
     public static func measureFootprint(at targetURL: URL) -> DirectoryFootprint {
-        let fm = FileManager.default
-        guard let rootValues = try? targetURL.resourceValues(forKeys: resourceKeys) else {
-            return DirectoryFootprint(allocatedBytes: 0, fileCount: 0, latestModificationDate: nil)
+        var footprint = DirectoryFootprint()
+        walk(at: targetURL) { event in
+            switch event {
+            case .file(_, let bytes, let modifiedAt): footprint.addFile(bytes: bytes, modifiedAt: modifiedAt)
+            case .leaveDirectory(isReadable: false), .unreadableItem: footprint.addUnreadableFolder()
+            case .enterDirectory, .leaveDirectory: break
+            }
         }
-
-        // Nunca seguir enlaces simbólicos para evitar salir del perímetro seguro.
-        if rootValues.isSymbolicLink == true {
-            return DirectoryFootprint(allocatedBytes: 0, fileCount: 0, latestModificationDate: nil)
-        }
-
-        if rootValues.isRegularFile == true {
-            let bytes = physicalBytes(from: rootValues)
-            return DirectoryFootprint(
-                allocatedBytes: bytes,
-                fileCount: bytes > 0 ? 1 : 0,
-                latestModificationDate: rootValues.contentModificationDate
-            )
-        }
-
-        guard rootValues.isDirectory == true,
-              let enumerator = fm.enumerator(
-                at: targetURL,
-                includingPropertiesForKeys: Array(resourceKeys),
-                options: [.skipsPackageDescendants],
-                errorHandler: { _, _ in true }
-              ) else {
-            // Si es un paquete (.app, .bundle), enumerar también su interior sin saltar paquetes.
-            return measureDeepDirectory(at: targetURL)
-        }
-
-        // Para directorios normales o paquetes (.app), medimos todos los bloques reales internos.
-        _ = enumerator
-        return measureDeepDirectory(at: targetURL)
+        return footprint
     }
 
-    private static func measureDeepDirectory(at directoryURL: URL) -> DirectoryFootprint {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directoryURL,
-            includingPropertiesForKeys: Array(resourceKeys),
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else {
-            return DirectoryFootprint(allocatedBytes: 0, fileCount: 0, latestModificationDate: nil)
-        }
+    static func walk(at targetURL: URL, onEvent: (WalkEvent) -> Void) {
+        guard let path = strdup(targetURL.path) else { return }
+        defer { free(path) }
 
-        var totalBytes: Int64 = 0
-        var count = 0
-        var latestDate: Date?
+        // FTS_NOCHDIR es imprescindible: sin él, fts cambia el directorio de trabajo de todo el proceso.
+        var arguments: [UnsafeMutablePointer<CChar>?] = [path, nil]
+        guard let stream = fts_open(&arguments, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return }
+        defer { fts_close(stream) }
 
-        for case let fileURL as URL in enumerator {
+        // Un archivo con varios enlaces duros ocupa sus bloques una sola vez.
+        var countedHardLinks = Set<FileIdentity>()
+
+        while let entry = fts_read(stream) {
             if Task.isCancelled { break }
-            guard let values = try? fileURL.resourceValues(forKeys: resourceKeys) else {
-                continue
-            }
 
-            if values.isSymbolicLink == true {
-                if values.isDirectory == true {
-                    enumerator.skipDescendants()
+            switch Int32(entry.pointee.fts_info) {
+            case FTS_D:
+                onEvent(.enterDirectory(name: name(of: entry)))
+            case FTS_DP:
+                onEvent(.leaveDirectory(isReadable: true))
+            case FTS_DNR:
+                onEvent(.leaveDirectory(isReadable: false))
+            case FTS_F:
+                guard let info = entry.pointee.fts_statp?.pointee else { continue }
+                let bytes = Int64(info.st_blocks) * bytesPerBlock
+                guard bytes > 0 else { continue }
+                if info.st_nlink > 1,
+                   !countedHardLinks.insert(FileIdentity(device: info.st_dev, inode: info.st_ino)).inserted {
+                    continue
                 }
+                let modifiedAt = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
+                onEvent(.file(name: name(of: entry), bytes: bytes, modifiedAt: modifiedAt))
+            case FTS_NS where [EPERM, EACCES].contains(entry.pointee.fts_errno):
+                onEvent(.unreadableItem(name: name(of: entry)))
+            default:
                 continue
-            }
-
-            guard values.isRegularFile == true else { continue }
-
-            let bytes = physicalBytes(from: values)
-            if bytes > 0 {
-                totalBytes += bytes
-                count += 1
-                if let modDate = values.contentModificationDate {
-                    if let currentLatest = latestDate {
-                        if modDate > currentLatest { latestDate = modDate }
-                    } else {
-                        latestDate = modDate
-                    }
-                }
             }
         }
-
-        return DirectoryFootprint(
-            allocatedBytes: totalBytes,
-            fileCount: count,
-            latestModificationDate: latestDate
-        )
     }
 
-    /// Devuelve únicamente los bytes realmente asignados en el disco local (excluye placeholders de iCloud).
-    public static func physicalBytes(from values: URLResourceValues) -> Int64 {
-        if let status = values.ubiquitousItemDownloadingStatus,
-           status == .notDownloaded {
-            return 0
-        }
-
-        if let totalAllocated = values.totalFileAllocatedSize {
-            return Int64(totalAllocated)
-        }
-        if let allocated = values.fileAllocatedSize {
-            return Int64(allocated)
-        }
-        if let logical = values.fileSize {
-            return Int64(logical)
-        }
-        return 0
+    private static func name(of entry: UnsafeMutablePointer<FTSENT>) -> String {
+        let nameOffset = Int(entry.pointee.fts_pathlen) - Int(entry.pointee.fts_namelen)
+        return String(cString: entry.pointee.fts_path + max(0, nameOffset))
     }
 }

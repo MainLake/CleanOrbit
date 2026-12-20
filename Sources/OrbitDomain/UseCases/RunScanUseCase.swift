@@ -47,23 +47,29 @@ public struct RunScanUseCase: Sendable {
 
                 let runningApps = appsProvider.runningApplicationsByBundleID()
                 var collectedItems: [CleanupItem] = []
+                var unreadableAreas: [String] = []
                 var completedCount = 0
 
-                await withTaskGroup(of: (String, [CleanupItem]).self) { group in
+                await withTaskGroup(of: (String, [CleanupItem], Bool).self) { group in
                     for rule in applicableRules {
                         group.addTask {
-                            if Task.isCancelled { return (rule.displayName, []) }
-                            let found = await rule.scan(context: context)
-                            return (rule.displayName, found)
+                            if Task.isCancelled { return (rule.displayName, [], true) }
+                            do {
+                                return (rule.displayName, try await rule.scan(context: context), true)
+                            } catch {
+                                let partial = (error as? ScanAccessError)?.partialItems ?? []
+                                return (rule.displayName, partial, false)
+                            }
                         }
                     }
 
-                    for await (ruleName, rawItems) in group {
+                    for await (ruleName, rawItems, isComplete) in group {
                         if Task.isCancelled {
                             continuation.finish()
                             return
                         }
 
+                        if !isComplete { unreadableAreas.append(ruleName) }
                         let validatedItems = Self.sanitize(
                             items: rawItems,
                             validator: validator,
@@ -91,7 +97,8 @@ public struct RunScanUseCase: Sendable {
                     mode: mode,
                     scannedAt: Date(),
                     durationSeconds: duration,
-                    items: deduplicated
+                    items: deduplicated,
+                    unreadableAreas: unreadableAreas.sorted()
                 )
                 continuation.yield(.finished(report))
                 continuation.finish()
@@ -115,9 +122,8 @@ public struct RunScanUseCase: Sendable {
                 return nil
             }
 
-            if let bundleID = item.associatedBundleIdentifier,
-               let activeName = runningApps[bundleID] {
-                return item.withRunningApp(name: activeName)
+            if let active = RunningAppMatcher.match(item: item, runningApps: runningApps) {
+                return item.withRunningApp(name: active.name, bundleID: active.bundleID)
             }
             return item
         }

@@ -9,17 +9,17 @@ public enum ScanMode: String, Sendable, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .smartClean: return "Smart Clean"
-        case .deepClean: return "Limpieza Profunda"
+        case .smartClean: return String(localized: "Limpieza rápida")
+        case .deepClean: return String(localized: "Limpieza profunda")
         }
     }
 
     public var subtitle: String {
         switch self {
         case .smartClean:
-            return "Basura temporal 100% segura y Papelera en un clic"
+            return String(localized: "Archivos temporales y Papelera")
         case .deepClean:
-            return "Cazador de Datos del Sistema, perfiles de navegador, archivos grandes y desarrollo"
+            return String(localized: "Revisa también navegadores, descargas olvidadas y herramientas de programación")
         }
     }
 }
@@ -34,48 +34,53 @@ public enum CleanupCategory: String, Sendable, Codable, CaseIterable, Identifiab
     case oldInstallers
     case largeOldFiles
     case developerTools
+    case projectArtifacts
 
     public var id: String { rawValue }
 
     public var humanTitle: String {
         switch self {
         case .trashCan:
-            return "Papelera sin vaciar"
+            return String(localized: "Papelera sin vaciar")
         case .appCaches:
-            return "Temporales de aplicaciones"
+            return String(localized: "Temporales de aplicaciones")
         case .browserCaches:
-            return "Caché web de navegadores"
+            return String(localized: "Temporales de navegadores")
         case .systemLogsAndCrashes:
-            return "Registros antiguos y diagnósticos"
+            return String(localized: "Registros antiguos y diagnósticos")
         case .largeApplicationData:
-            return "Datos ocultos en 'Datos del Sistema'"
+            return String(localized: "Datos internos de aplicaciones")
         case .oldInstallers:
-            return "Instaladores ya descargados"
+            return String(localized: "Instaladores ya descargados")
         case .largeOldFiles:
-            return "Archivos pesados antiguos en Descargas"
+            return String(localized: "Archivos grandes y antiguos en Descargas")
         case .developerTools:
-            return "Herramientas avanzadas y código"
+            return String(localized: "Herramientas de programación")
+        case .projectArtifacts:
+            return String(localized: "Proyectos: dependencias y compilaciones")
         }
     }
 
     public var humanSummary: String {
         switch self {
         case .trashCan:
-            return "Elementos que ya borraste antes pero siguen ocupando gigabytes reales hasta vaciarse."
+            return String(localized: "Archivos que ya borraste. Ocupan espacio hasta que la vacíes.")
         case .appCaches:
-            return "Miniaturas y archivos de carga rápida que las apps recrean solas cuando los necesitan."
+            return String(localized: "Archivos que las apps guardan para cargar más rápido.")
         case .browserCaches:
-            return "Imágenes y cachés de todos tus perfiles web. No cierra sesiones ni borra contraseñas."
+            return String(localized: "Copias de páginas e imágenes. No cierra sesiones ni borra contraseñas.")
         case .systemLogsAndCrashes:
-            return "Historiales técnicos de errores pasados que ya no tienen utilidad en tu día a día."
+            return String(localized: "Informes de errores pasados. Solo sirven para investigar un fallo.")
         case .largeApplicationData:
-            return "Cachés internos ocultos dentro de Application Support que inflan la barra gris de macOS."
+            return String(localized: "Archivos temporales que macOS cuenta como «Datos del sistema».")
         case .oldInstallers:
-            return "Archivos .dmg y .pkg en Descargas que suelen olvidarse tras instalar una aplicación."
+            return String(localized: "Archivos .dmg y .pkg en Descargas.")
         case .largeOldFiles:
-            return "Videos, comprimidos o archivos de gran tamaño olvidados en Descargas por más de 30 días."
+            return String(localized: "Archivos grandes que llevan más de 30 días en Descargas.")
         case .developerTools:
-            return "Compilaciones temporales y cachés de paquetes (Xcode, Homebrew, npm, pip, SwiftPM)."
+            return String(localized: "Compilaciones, paquetes, simuladores sin uso y modelos de IA.")
+        case .projectArtifacts:
+            return String(localized: "Archivos que tus proyectos vuelven a generar. No incluye el código.")
         }
     }
 
@@ -89,6 +94,7 @@ public enum CleanupCategory: String, Sendable, Codable, CaseIterable, Identifiab
         case .oldInstallers: return "shippingbox"
         case .largeOldFiles: return "film.stack"
         case .developerTools: return "hammer"
+        case .projectArtifacts: return "chevron.left.forwardslash.chevron.right"
         }
     }
 }
