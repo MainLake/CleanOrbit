@@ -15,6 +15,14 @@ enum RunningAppMatcher {
                 .filter { bundleID.lowercased().hasPrefix($0.lowercased() + ".") }
                 .max { $0.count < $1.count }
             if let parent, let name = runningApps[parent] { return (parent, name) }
+            // Al revés: la app está cerrada, pero sigue abierto su auxiliar "com.empresa.app.Helper".
+            // Con solo "com.empresa" no basta: podría ser otra app del mismo fabricante.
+            if bundleID.split(separator: ".").count >= 3 {
+                let child = runningApps.keys
+                    .filter { $0.lowercased().hasPrefix(bundleID.lowercased() + ".") }
+                    .min { ($0.count, $0) < ($1.count, $1) }
+                if let child, let name = runningApps[child] { return (child, name) }
+            }
         }
 
         let components = item.url.standardizedFileURL.pathComponents.map { $0.lowercased() }

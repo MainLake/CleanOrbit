@@ -63,8 +63,7 @@ public enum FriendlyAppNameResolver {
             return (known, rawName)
         }
         guard let identifier = AppIdentifier(rawName) else {
-            // Un nombre con espacios ya está escrito para personas, como «GitHub Desktop».
-            return (rawName.contains(" ") ? rawName : humanizeCamelCase(rawName), nil)
+            return (plainFolderName(rawName), nil)
         }
 
         for (removedSegments, candidate) in identifier.candidates.enumerated() {
@@ -80,10 +79,18 @@ public enum FriendlyAppNameResolver {
 
         let segment = identifier.meaningfulSegment
         if identifier.isFromApple {
-            let isOnlyVendor = segment.lowercased() == "apple"
-            return (isOnlyVendor ? "macOS" : "macOS (\(humanizeCamelCase(segment)))", rawName)
+            // «helpd» o «passd» son servicios internos: su nombre no le dice nada a nadie.
+            let isReadable = segment.lowercased() != "apple" && segment.contains(where: \.isUppercase)
+            return (isReadable ? "macOS (\(humanizeCamelCase(segment)))" : "macOS", rawName)
         }
         return (brandSpellings[segment.lowercased()] ?? humanizeCamelCase(segment), rawName)
+    }
+
+    /// Una carpeta sin forma de identificador se deja como la escribió su autor: «GitHub Desktop»,
+    /// «qBittorrent» o «ms-playwright». Solo se pone la mayúscula inicial a un nombre sencillo en minúsculas.
+    private static func plainFolderName(_ rawName: String) -> String {
+        let isWrittenOnPurpose = rawName.contains { $0 == " " || $0 == "-" || $0 == "_" || $0.isUppercase }
+        return isWrittenOnPurpose ? rawName : rawName.prefix(1).uppercased() + rawName.dropFirst()
     }
 
     private static func humanizeCamelCase(_ text: String) -> String {

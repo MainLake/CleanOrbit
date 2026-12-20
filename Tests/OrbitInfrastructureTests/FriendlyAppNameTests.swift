@@ -26,7 +26,9 @@ struct FriendlyAppNameTests {
         ("md.obsidian", "Obsidian"),
         ("company.acme.Notes", "Notes"),
         ("com.mac.app", "Mac"),
-        ("com.apple.helpd", "macOS (Helpd)"),
+        ("com.apple.helpd", "macOS"),
+        ("com.apple.appstoreagent", "macOS"),
+        ("com.apple.AppleMediaServices", "macOS (Apple Media Services)"),
         ("com.apple", "macOS")
     ])
     func heuristic(folder: String, expected: String) {
@@ -76,7 +78,9 @@ struct FriendlyAppNameTests {
     }
 
     @Test("Una carpeta con nombre normal no se consulta al sistema", arguments: [
-        ("GitHub Desktop", "GitHub Desktop"), ("bitburner", "Bitburner"), ("Editor 2.1.0", "Editor 2.1.0")
+        ("GitHub Desktop", "GitHub Desktop"), ("bitburner", "Bitburner"), ("Editor 2.1.0", "Editor 2.1.0"),
+        ("ms-playwright", "ms-playwright"), ("claude-cli-nodejs", "claude-cli-nodejs"),
+        ("qBittorrent", "qBittorrent"), ("WhatsApp", "WhatsApp")
     ])
     func plainFolder(folder: String, expected: String) {
         let anything = InstalledAppLookup { .init(name: "No debe usarse", bundleID: $0) }
