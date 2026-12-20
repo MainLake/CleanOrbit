@@ -8,7 +8,7 @@ private struct RejectingTrash: TrashService {
         Issue.record("No debía moverse nada")
         return TrashBatchResult(records: [], failures: [])
     }
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
 }
 
 @Suite("OrbitInfrastructure — Archivos personales elegidos por el usuario")

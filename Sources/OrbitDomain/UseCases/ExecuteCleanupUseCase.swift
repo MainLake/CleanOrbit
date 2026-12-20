@@ -84,7 +84,9 @@ public struct ExecuteCleanupUseCase: Sendable {
         var historyItems: [CleanupHistoryItem] = []
 
         if !itemsAlreadyInTrash.isEmpty {
-            let purgeResult = await trashService.permanentlyDeleteFromTrash(urls: itemsAlreadyInTrash.map(\.url))
+            let purgeResult = await trashService.permanentlyDeleteFromTrash(
+                itemsAlreadyInTrash.map { TrashDeletionTarget(url: $0.url, expectedFileNumber: $0.trashedFileNumber) }
+            )
             let purgedSet = Set(purgeResult.trashedURLs.map { $0.standardizedFileURL.path })
             for item in itemsAlreadyInTrash where purgedSet.contains(item.url.standardizedFileURL.path) {
                 cleanedIDs.insert(item.id)
@@ -113,7 +115,9 @@ public struct ExecuteCleanupUseCase: Sendable {
                     CleanupHistoryItem(id: item.id, title: item.title, record: record, allocatedBytes: item.allocatedBytes)
                 )
                 if let trashURL = record.trashedURL {
-                    pendingTrash.append(PendingTrashItem(url: trashURL, allocatedBytes: item.allocatedBytes))
+                    pendingTrash.append(PendingTrashItem(
+                        url: trashURL, allocatedBytes: item.allocatedBytes, fileNumber: record.fileNumber
+                    ))
                 }
             }
             allFailures.append(contentsOf: moveResult.failures)

@@ -143,7 +143,8 @@ public struct TrashBatchResult: Sendable, Equatable {
 /// Servicio de Papelera nativa y liberación física controlada de elementos en Papelera.
 public protocol TrashService: Sendable {
     func moveToTrash(urls: [URL]) async -> TrashBatchResult
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult
+    /// Solo borra cada elemento si sigue siendo el mismo archivo; si no, lo devuelve como fallo.
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult
 }
 
 /// Proveedor y controlador amable de aplicaciones en ejecución.

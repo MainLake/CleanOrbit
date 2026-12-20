@@ -54,8 +54,8 @@ private actor ViewModelTrashStub: TrashService {
         return TrashBatchResult(records: records, failures: [])
     }
 
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult {
-        TrashBatchResult(trashedURLs: urls, failures: [])
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult {
+        TrashBatchResult(trashedURLs: targets.map(\.url), failures: [])
     }
 }
 

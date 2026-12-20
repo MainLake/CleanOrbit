@@ -19,7 +19,7 @@ private actor TrashSpy: TrashService {
             failures: []
         )
     }
-    func permanentlyDeleteFromTrash(urls: [URL]) -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
 }
 
 private actor NoStore: CleanupHistoryStore {

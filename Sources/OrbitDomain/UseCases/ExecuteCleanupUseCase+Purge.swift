@@ -7,7 +7,9 @@ public extension ExecuteCleanupUseCase {
         let eligible = result.pendingTrashItems.filter { safetyValidator.isInsideUserTrash($0.url) }
         guard !eligible.isEmpty else { return result }
 
-        let purge = await trashService.permanentlyDeleteFromTrash(urls: eligible.map(\.url))
+        let purge = await trashService.permanentlyDeleteFromTrash(
+            eligible.map { TrashDeletionTarget(url: $0.url, expectedFileNumber: $0.fileNumber) }
+        )
         let deletedPaths = Set(purge.trashedURLs.map(\.standardizedFileURL.path))
         let failedPaths = Set(purge.failures.map(\.url.standardizedFileURL.path))
         let deletedBytes = eligible

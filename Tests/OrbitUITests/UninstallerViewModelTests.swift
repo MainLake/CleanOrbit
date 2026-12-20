@@ -33,7 +33,7 @@ private actor SelectiveTrash: TrashService {
         return TrashBatchResult(trashedURLs: moved, failures: failures)
     }
 
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult {
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult {
         TrashBatchResult(records: [], failures: [])
     }
 }

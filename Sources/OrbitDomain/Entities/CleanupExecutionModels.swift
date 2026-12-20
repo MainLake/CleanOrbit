@@ -26,10 +26,13 @@ public struct CleanupExecutionOptions: Sendable, Equatable {
 public struct PendingTrashItem: Sendable, Equatable {
     public let url: URL
     public let allocatedBytes: Int64
+    /// Identifica el archivo en disco: sin él no se borra para siempre.
+    public let fileNumber: UInt64?
 
-    public init(url: URL, allocatedBytes: Int64) {
+    public init(url: URL, allocatedBytes: Int64, fileNumber: UInt64?) {
         self.url = url
         self.allocatedBytes = allocatedBytes
+        self.fileNumber = fileNumber
     }
 }
 

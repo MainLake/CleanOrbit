@@ -16,7 +16,7 @@ private struct NoRunningApps: RunningAppsProvider {
 
 private struct SlowTrash: TrashService {
     func moveToTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
 }
 
 private struct SlowRule: ScannerRule {

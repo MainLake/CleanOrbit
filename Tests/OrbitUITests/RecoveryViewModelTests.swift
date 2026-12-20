@@ -17,16 +17,20 @@ private struct NoApps: RunningAppsProvider {
 private actor TrashSpy: TrashService {
     private(set) var moved: [String] = []
     private(set) var purged: [String] = []
+    private(set) var expectedNumbers: [UInt64?] = []
     func moveToTrash(urls: [URL]) -> TrashBatchResult {
         moved += urls.map(\.lastPathComponent)
         return TrashBatchResult(
-            records: urls.map { TrashedItemRecord(originalURL: $0, trashedURL: URL(fileURLWithPath: "/t/.Trash/\($0.lastPathComponent)")) },
+            records: urls.map {
+                TrashedItemRecord(originalURL: $0, trashedURL: URL(fileURLWithPath: "/t/.Trash/\($0.lastPathComponent)"), fileNumber: 42)
+            },
             failures: []
         )
     }
-    func permanentlyDeleteFromTrash(urls: [URL]) -> TrashBatchResult {
-        purged += urls.map(\.lastPathComponent)
-        return TrashBatchResult(trashedURLs: urls, failures: [])
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) -> TrashBatchResult {
+        expectedNumbers += targets.map(\.expectedFileNumber)
+        purged += targets.map(\.url.lastPathComponent)
+        return TrashBatchResult(trashedURLs: targets.map(\.url), failures: [])
     }
 }
 
@@ -132,6 +136,7 @@ struct RecoveryViewModelTests {
 
         await viewModel.purgePendingTrash()
         #expect(await trash.purged == ["viejo"])
+        #expect(await trash.expectedNumbers == [42])
         #expect(viewModel.pendingTrash.isEmpty)
         #expect(!viewModel.scan.canUndoLastCleanup)
     }

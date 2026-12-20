@@ -41,7 +41,7 @@ private struct Trash: TrashService {
             failures: urls.filter { $0.lastPathComponent == failing }.map { TrashItemFailure(url: $0, humanReason: "Sin permiso") }
         )
     }
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
 }
 
 private struct Store: CleanupHistoryStore {
