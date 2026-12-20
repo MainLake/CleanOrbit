@@ -28,8 +28,36 @@ enum InstalledAppLocator {
 
     /// Consulta si macOS conoce una app con ese identificador en cualquier ubicación, salvo la Papelera.
     static func isRegisteredWithSystem(bundleID: String) -> Bool {
-        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID).contains {
-            !$0.path.contains("/.Trash/") && FileManager.default.fileExists(atPath: $0.path)
+        registeredAppURL(bundleID: bundleID) != nil
+    }
+
+    /// La app instalada con ese identificador, con el nombre que ve el usuario.
+    static func installedApp(bundleID: String) -> InstalledAppLookup.App? {
+        registeredAppURL(bundleID: bundleID).map { describeApp(at: $0, requestedBundleID: bundleID) }
+    }
+
+    static func describeApp(at url: URL, requestedBundleID: String) -> InstalledAppLookup.App {
+        let bundle = Bundle(url: url)
+        // Algunas apps, como WhatsApp, empiezan su nombre con caracteres invisibles.
+        let invisible = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+        let name = ["CFBundleDisplayName", "CFBundleName"].lazy
+            .compactMap { bundle?.object(forInfoDictionaryKey: $0) as? String }
+            .map { $0.trimmingCharacters(in: invisible) }
+            .first { !$0.isEmpty }
+        return InstalledAppLookup.App(
+            name: name ?? url.deletingPathExtension().lastPathComponent,
+            bundleID: bundle?.bundleIdentifier ?? requestedBundleID
+        )
+    }
+
+    static func isInTrash(_ url: URL) -> Bool {
+        // `.Trashes` es la papelera de los discos externos.
+        !Set(url.pathComponents).isDisjoint(with: [".Trash", ".Trashes"])
+    }
+
+    private static func registeredAppURL(bundleID: String) -> URL? {
+        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID).first {
+            !isInTrash($0) && FileManager.default.fileExists(atPath: $0.path)
         }
     }
 }
