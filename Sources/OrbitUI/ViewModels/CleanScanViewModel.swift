@@ -22,7 +22,7 @@ public final class CleanScanViewModel {
 
     private let runScanUseCase: RunScanUseCase
     private let executeCleanupUseCase: ExecuteCleanupUseCase
-    private let runningAppsProvider: any RunningAppsProvider
+    let runningAppsProvider: any RunningAppsProvider
     public let insights: StorageInsightsViewModel?
     let history: CleanupHistoryUseCase?
     let onStorageChanged: @MainActor () async -> Void
@@ -48,7 +48,9 @@ public final class CleanScanViewModel {
         self.onStorageChanged = onStorageChanged
     }
 
+    /// Durante una limpieza no se analiza: el resultado podría incluir lo que se está quitando.
     public func startScan() {
+        guard !isCleaning else { return }
         scanTask?.cancel()
         isScanning = true
         lastCleanupResult = nil
@@ -89,55 +91,16 @@ public final class CleanScanViewModel {
         currentRuleLabel = ""
     }
 
-    public func toggleItem(_ itemID: UUID) {
-        guard var current = report,
-              let idx = current.items.firstIndex(where: { $0.id == itemID }) else { return }
-        current.items[idx].isSelected.toggle()
-        report = current
-    }
-
-    public func closeRunningAppAndSelect(_ itemID: UUID) async {
-        guard let current = report,
-              let target = current.items.first(where: { $0.id == itemID }),
-              let bundleID = target.associatedBundleIdentifier else { return }
-
-        let closed = await runningAppsProvider.terminateGracefully(bundleIdentifier: bundleID)
-        guard closed, var updated = report else { return }
-
-        for idx in updated.items.indices where updated.items[idx].associatedBundleIdentifier == bundleID {
-            var refreshed = updated.items[idx].withRunningApp(name: nil)
-            refreshed.isSelected = true
-            updated.items[idx] = refreshed
-        }
-        report = updated
-    }
-
-    public func selectOnlySafeAuto() {
-        guard var current = report else { return }
-        for idx in current.items.indices {
-            let item = current.items[idx]
-            current.items[idx].isSelected = (item.safetyLevel == .safeAuto && !item.isAppCurrentlyRunning)
-        }
-        report = current
-    }
-
-    public func setCategorySelection(_ category: CleanupCategory, isSelected: Bool) {
-        guard var current = report else { return }
-        for idx in current.items.indices where current.items[idx].category == category {
-            if isSelected && current.items[idx].isAppCurrentlyRunning { continue }
-            current.items[idx].isSelected = isSelected
-        }
-        report = current
-    }
-
     /// Sin confirmación explícita, los elementos que ya están en la Papelera se omiten.
     /// `categories` limita la limpieza a lo que el usuario está viendo en ese momento.
+    /// Devuelve la entrada del historial donde quedó registrada, si movió algo.
+    @discardableResult
     public func performCleanup(
         permanentDeletionConfirmed: Bool = false, only categories: Set<CleanupCategory>? = nil, title: String? = nil
-    ) async {
-        guard let current = report, !isCleaning else { return }
+    ) async -> UUID? {
+        guard let current = report, !isCleaning, !isScanning else { return nil }
         let candidates = current.items.filter { $0.isSelected && categories?.contains($0.category) ?? true }
-        guard !candidates.isEmpty else { return }
+        guard !candidates.isEmpty else { return nil }
         isCleaning = true
         defer { isCleaning = false }
 
@@ -158,11 +121,10 @@ public final class CleanScanViewModel {
         lastHistoryEntryID = history == nil || result.historyItems.isEmpty ? nil : entryID
 
         if !result.isDryRun && !result.cleanedItemIDs.isEmpty {
-            var updated = current
-            updated.items.removeAll { result.cleanedItemIDs.contains($0.id) }
-            report = updated
+            removeCleaned(candidates.filter { result.cleanedItemIDs.contains($0.id) })
             await onStorageChanged()
         }
+        return lastHistoryEntryID
     }
 
     /// Borra para siempre lo recién enviado a la Papelera. La vista debe pedir antes confirmación.

@@ -34,7 +34,9 @@ Las demás excepciones exigen que el usuario elija un elemento y lo confirme. La
 ### Borrado
 
 - Los archivos van a la Papelera. Borrarlos para siempre necesita otra confirmación.
-- No se borran los cachés de una app abierta sin avisar o permitir omitirla.
+- No se borran los cachés de una app abierta sin avisar o permitir omitirla. El mapa no quita una app abierta ni sus cachés.
+- «Liberar» borra solo lo que envió a la Papelera esa misma limpieza o ese recorrido, nunca lo de otras pantallas.
+- Desinstalar una copia de una app no se lleva los datos que usa otra copia instalada.
 - Los tamaños son los que cada archivo ocupa de verdad en el disco. Los archivos de iCloud que no están descargados no cuentan.
 - Toda limpieza se puede simular sin modificar el disco.
 

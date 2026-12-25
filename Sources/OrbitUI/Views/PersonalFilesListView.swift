@@ -1,3 +1,4 @@
+import Foundation
 import OrbitDomain
 import SwiftUI
 
@@ -6,6 +7,8 @@ struct PersonalFilesListView: View {
     @Bindable var viewModel: StorageInsightsViewModel
     let files: [StorageInsight]
     let canTrash: Bool
+    /// Recibe la entrada del historial de cada archivo enviado a la Papelera.
+    let onTrashed: (UUID?) async -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -34,13 +37,15 @@ struct PersonalFilesListView: View {
                 .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .personalFileConfirmation(viewModel)
+        .personalFileConfirmation(viewModel, onTrashed: onTrashed)
     }
 }
 
 extension View {
     /// Confirmación, archivo por archivo, antes de enviar algo tuyo a la Papelera.
-    func personalFileConfirmation(_ viewModel: StorageInsightsViewModel) -> some View {
+    func personalFileConfirmation(
+        _ viewModel: StorageInsightsViewModel, onTrashed: @escaping (UUID?) async -> Void = { _ in }
+    ) -> some View {
         confirmationDialog(
             "¿Enviar este archivo a la Papelera?",
             isPresented: Binding(
@@ -49,7 +54,9 @@ extension View {
             ),
             presenting: viewModel.pendingConfirmation
         ) { file in
-            Button("Enviar a la Papelera", role: .destructive) { Task { await viewModel.moveToTrash(file) } }
+            Button("Enviar a la Papelera", role: .destructive) {
+                Task { await onTrashed(await viewModel.moveToTrash(file)) }
+            }
             Button("Cancelar", role: .cancel) {}
         } message: { file in
             Text("\(file.title) (\(OrbitByteFormatter.string(fromBytes: file.allocatedBytes)))\n\(file.advice)\n\nPodrás recuperarlo mientras siga en la Papelera.")

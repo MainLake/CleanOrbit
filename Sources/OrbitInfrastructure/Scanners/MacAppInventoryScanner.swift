@@ -71,6 +71,7 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
                 }
             }
 
+            installedRecords = Self.withoutSharedData(installedRecords)
             Self.collectSystemBundleIDs(into: &installedBundleIDs)
             installedRecords.sort { $0.totalFootprintBytes > $1.totalFootprintBytes }
 
@@ -97,6 +98,23 @@ public struct MacAppInventoryScanner: AppInventoryScanner, Sendable {
                     set.insert(id.lowercased())
                 }
             }
+        }
+    }
+
+    /// Si dos copias de una app usan la misma carpeta, desinstalar una no debe llevarse los datos de la otra.
+    private static func withoutSharedData(_ apps: [InstalledAppRecord]) -> [InstalledAppRecord] {
+        func key(_ url: URL) -> String { url.standardizedFileURL.path.lowercased() }
+        let uses = Dictionary(apps.flatMap(\.supportURLs).map { (key($0), 1) }, uniquingKeysWith: +)
+        return apps.map { app in
+            let own = app.supportSizes.filter { uses[key($0.key)] == 1 }
+            guard own.count < app.supportURLs.count else { return app }
+            return InstalledAppRecord(
+                displayName: app.displayName, bundleIdentifier: app.bundleIdentifier, version: app.version,
+                bundleURL: app.bundleURL, appBundleBytes: app.appBundleBytes,
+                supportURLs: app.supportURLs.filter { own[$0] != nil },
+                supportBytes: own.values.reduce(0, +), supportSizes: own,
+                isSystemOrProtected: app.isSystemOrProtected, isCurrentlyRunning: app.isCurrentlyRunning
+            )
         }
     }
 

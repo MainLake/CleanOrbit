@@ -5,9 +5,12 @@ import OrbitDomain
 /// Saca elementos de ~/.Trash hacia su ubicación original, sin reemplazar nunca lo que ya exista allí.
 public struct WorkspaceTrashRestorer: TrashRestorer, Sendable {
     private let trashPath: String
+    private let cloudPath: String
 
     public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
-        self.trashPath = homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path + "/.Trash"
+        let homePath = homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        self.trashPath = homePath + "/.Trash"
+        self.cloudPath = homePath + "/Library/Mobile Documents/"
     }
 
     public func itemsStillInTrash(_ items: [CleanupHistoryItem]) async -> Set<UUID> {
@@ -41,8 +44,10 @@ public struct WorkspaceTrashRestorer: TrashRestorer, Sendable {
     private func verifiedTrashPath(for item: CleanupHistoryItem) -> String? {
         guard let url = item.trashedURL, let expected = item.fileNumber else { return nil }
         let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
-        let path = trashPath + "/" + url.lastPathComponent
-        guard parent == trashPath, Self.fileNumber(atPath: path) == expected else { return nil }
+        // iCloud Drive tiene su propia Papelera dentro de la carpeta donde macOS lo guarda.
+        let isCloudTrash = parent.hasPrefix(cloudPath) && parent.hasSuffix("/.Trash")
+        let path = parent + "/" + url.lastPathComponent
+        guard parent == trashPath || isCloudTrash, Self.fileNumber(atPath: path) == expected else { return nil }
         return path
     }
 

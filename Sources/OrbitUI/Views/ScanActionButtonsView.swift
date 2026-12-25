@@ -23,6 +23,7 @@ struct ScanActionButtonsView: View {
             .buttonStyle(.borderedProminent)
             .tint(OrbitTheme.accentIndigo)
             .controlSize(.large)
+            .disabled(viewModel.isCleaning)
 
             if let report = viewModel.report, report.selectedBytes > 0 {
                 Button {

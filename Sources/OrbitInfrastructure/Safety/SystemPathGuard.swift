@@ -28,7 +28,8 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
         }
 
         guard let relative = relativeToHome(path) else {
-            if path.hasPrefix("/applications/") && path.hasSuffix(".app") {
+            // Una app entera, nunca otra que lleve dentro.
+            if path.hasPrefix("/applications/") && path.hasSuffix(".app") && !path.contains(".app/") {
                 return .allowed(.reviewRequired)
             }
             return .blocked(reason: String(localized: "Está fuera de tu carpeta personal."))

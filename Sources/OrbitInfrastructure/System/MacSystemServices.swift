@@ -116,6 +116,18 @@ public struct WorkspaceRunningAppsProvider: RunningAppsProvider, Sendable {
         return mapping
     }
 
+    public func runningAppName(using url: URL) -> String? {
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        if url.pathExtension.lowercased() == "app",
+           let app = NSWorkspace.shared.runningApplications.first(where: {
+               guard let running = $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path else { return false }
+               return running == path || running.hasPrefix(path + "/")
+           }) {
+            return app.localizedName ?? url.deletingPathExtension().lastPathComponent
+        }
+        return RunningAppMatcher.appName(usingDataAt: url, runningApps: runningApplicationsByBundleID())
+    }
+
     public func terminateGracefully(bundleIdentifier: String) async -> Bool {
         let matches = NSWorkspace.shared.runningApplications.filter {
             $0.bundleIdentifier == bundleIdentifier

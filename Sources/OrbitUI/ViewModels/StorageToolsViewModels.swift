@@ -20,6 +20,7 @@ public final class SpaceMapViewModel {
     private let scanner: any SpaceMapScanner
     private let safetyValidator: any PathSafetyValidator
     private let trashService: any TrashService
+    private let runningAppsProvider: (any RunningAppsProvider)?
     private let homeDirectory: URL
     private let history: CleanupHistoryUseCase?
     private let onStorageChanged: @MainActor () async -> Void
@@ -32,6 +33,7 @@ public final class SpaceMapViewModel {
         scanner: any SpaceMapScanner,
         safetyValidator: any PathSafetyValidator,
         trashService: any TrashService,
+        runningAppsProvider: (any RunningAppsProvider)? = nil,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         history: CleanupHistoryUseCase? = nil,
         onStorageChanged: @escaping @MainActor () async -> Void = {}
@@ -39,6 +41,7 @@ public final class SpaceMapViewModel {
         self.scanner = scanner
         self.safetyValidator = safetyValidator
         self.trashService = trashService
+        self.runningAppsProvider = runningAppsProvider
         self.homeDirectory = homeDirectory
         self.history = history
         self.onStorageChanged = onStorageChanged
@@ -130,9 +133,18 @@ public final class SpaceMapViewModel {
 
     public func moveNodeToTrash(_ node: SpaceNode) async {
         let validator = safetyValidator
-        let removal = await Task.detached { validator.manualRemoval(of: node.url) }.value
+        let apps = runningAppsProvider
+        let (removal, openApp) = await Task.detached {
+            (validator.manualRemoval(of: node.url), apps?.runningAppName(using: node.url))
+        }.value
         if case .blocked(let reason) = removal {
             statusBanner = reason
+            return
+        }
+        if let openApp {
+            statusBanner = openApp == CleanupItem.systemProcessName
+                ? String(localized: "macOS lo está usando")
+                : String(localized: "«\(openApp)» está abierta. Ciérrala y vuelve a intentarlo.")
             return
         }
 
@@ -149,6 +161,8 @@ public final class SpaceMapViewModel {
             statusBanner = String(localized: "«\(node.name)» está en la Papelera (\(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))). Puedes deshacerlo en Historial.")
         } else if let failure = result.failures.first {
             statusBanner = failure.humanReason
+        } else {
+            statusBanner = String(localized: "El archivo ya no está ahí.")
         }
     }
 }

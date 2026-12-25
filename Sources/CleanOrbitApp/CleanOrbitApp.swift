@@ -88,6 +88,7 @@ final class AppCompositionRoot {
             scanner: spaceMapScanner,
             safetyValidator: pathGuard,
             trashService: trashService,
+            runningAppsProvider: runningAppsProvider,
             homeDirectory: home,
             history: history,
             onStorageChanged: refreshDiskCallback

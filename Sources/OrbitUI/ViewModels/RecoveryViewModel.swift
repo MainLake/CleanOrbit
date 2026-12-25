@@ -33,7 +33,9 @@ public final class RecoveryViewModel {
     private let executeCleanupUseCase: ExecuteCleanupUseCase
     private let diskMetricsProvider: any DiskMetricsProvider
     private let onStorageChanged: @MainActor () async -> Void
-    private var startedAt = Date.distantPast
+    /// Limpiezas del historial hechas en este recorrido. Lo quitado desde otras pantallas no se cuenta ni se borra.
+    private var ownEntryIDs = Set<UUID>()
+    private var analysisID = UUID()
 
     public init(
         scan: CleanScanViewModel,
@@ -55,7 +57,9 @@ public final class RecoveryViewModel {
     public func start() async {
         guard phase != .analyzing else { return }
         phase = .analyzing
-        startedAt = Date()
+        ownEntryIDs = []
+        let currentID = UUID()
+        analysisID = currentID
         cleanedBytes = 0
         pendingTrash = []
         purgeFailureMessage = nil
@@ -65,6 +69,7 @@ public final class RecoveryViewModel {
         let requestedAt = Date()
         scan.startScan()
         await scan.waitUntilFinished()
+        guard analysisID == currentID else { return }
         guard let report = scan.report, report.scannedAt >= requestedAt else {
             phase = .intro
             return
@@ -75,7 +80,9 @@ public final class RecoveryViewModel {
     }
 
     public func cancelAnalysis() {
+        analysisID = UUID()
         scan.cancelScan()
+        if phase == .analyzing { phase = .intro }
     }
 
     public func advance() async {
@@ -113,9 +120,15 @@ public final class RecoveryViewModel {
 
     public func clean(_ step: RecoveryStep, permanentDeletionConfirmed: Bool = false) async {
         guard !isBusy else { return }
-        await scan.performCleanup(
+        let entryID = await scan.performCleanup(
             permanentDeletionConfirmed: permanentDeletionConfirmed, only: step.categories, title: String(localized: "Recupera espacio")
         )
+        await addToTotals(entryID)
+    }
+
+    /// Suma al recorrido una limpieza hecha en uno de sus pasos.
+    func addToTotals(_ entryID: UUID?) async {
+        if let entryID { ownEntryIDs.insert(entryID) }
         await refreshTotals()
     }
 
@@ -148,7 +161,7 @@ public final class RecoveryViewModel {
     }
 
     public func refreshTotals() async {
-        let items = await history.entries().filter { $0.date >= startedAt }.flatMap(\.items).filter { !$0.isRestored }
+        let items = await history.entries().filter { ownEntryIDs.contains($0.id) }.flatMap(\.items).filter { !$0.isRestored }
         let inTrash = await history.restorableItemIDs()
         cleanedBytes = items.reduce(0) { $0 + $1.allocatedBytes }
         pendingTrash = items.filter { inTrash.contains($0.id) }

@@ -57,6 +57,14 @@ private struct Disk: DiskMetricsProvider {
     func hasFullDiskAccess() -> Bool { true }
 }
 
+/// Tarda aunque se cancele, como un recorrido de disco ya empezado.
+private struct SlowInsights: StorageInsightsProvider {
+    func findInsights() async -> [StorageInsight] {
+        await Task.detached { try? await Task.sleep(for: .milliseconds(400)) }.value
+        return []
+    }
+}
+
 private struct Rule: ScannerRule {
     let id = "r"
     let displayName = "r"
@@ -85,15 +93,17 @@ private struct Rule: ScannerRule {
 struct RecoveryViewModelTests {
     private let trash = TrashSpy()
 
-    private func makeViewModel(history entries: [CleanupHistoryEntry] = []) -> RecoveryViewModel {
+    private func makeViewModel(
+        history entries: [CleanupHistoryEntry] = [], insights: StorageInsightsViewModel? = nil, sharedHistory: CleanupHistoryUseCase? = nil
+    ) -> RecoveryViewModel {
         let execute = ExecuteCleanupUseCase(safetyValidator: Validator(), trashService: trash, runningAppsProvider: NoApps())
-        let history = CleanupHistoryUseCase(store: Store(entries), restorer: Restorer(trash: trash))
+        let history = sharedHistory ?? CleanupHistoryUseCase(store: Store(entries), restorer: Restorer(trash: trash))
         let scan = CleanScanViewModel(
             mode: .deepClean,
             runScanUseCase: RunScanUseCase(
                 rules: [Rule()], safetyValidator: Validator(), runningAppsProvider: NoApps(), homeDirectory: URL(fileURLWithPath: "/t")
             ),
-            executeCleanupUseCase: execute, runningAppsProvider: NoApps(), history: history
+            executeCleanupUseCase: execute, runningAppsProvider: NoApps(), insights: insights, history: history
         )
         return RecoveryViewModel(scan: scan, history: history, executeCleanupUseCase: execute, diskMetricsProvider: Disk())
     }
@@ -157,6 +167,43 @@ struct RecoveryViewModelTests {
         await viewModel.refreshTotals()
         #expect(viewModel.cleanedBytes == 0)
         #expect(viewModel.pendingTrash.isEmpty)
+    }
+
+    @Test("Liberar no borra lo que se envió a la Papelera desde otra pantalla durante el recorrido")
+    func purgeIgnoresOtherScreens() async {
+        let history = CleanupHistoryUseCase(store: Store([]), restorer: Restorer(trash: trash))
+        let viewModel = makeViewModel(sharedHistory: history)
+        await viewModel.start()
+        viewModel.selectSuggestions(in: .projects)
+        await viewModel.requestCleanup(of: .projects)
+        await history.record(title: "Mapa del disco: tesis", items: [CleanupHistoryItem(
+            title: "tesis", originalURL: URL(fileURLWithPath: "/t/tesis"),
+            trashedURL: URL(fileURLWithPath: "/t/.Trash/tesis"), fileNumber: 7, allocatedBytes: 900
+        )])
+
+        await viewModel.refreshTotals()
+        #expect(viewModel.cleanedBytes == 30)
+        await viewModel.purgePendingTrash()
+        #expect(await trash.purged == ["viejo"])
+    }
+
+    @Test("Detener vuelve al inicio al momento y la guía no sigue sola después")
+    func cancelStopsAtOnce() async throws {
+        let slow = StorageInsightsViewModel(
+            provider: SlowInsights(),
+            trashFile: TrashPersonalFileUseCase(
+                safetyValidator: Validator(), trashService: trash,
+                history: CleanupHistoryUseCase(store: Store([]), restorer: Restorer(trash: trash))
+            )
+        )
+        let viewModel = makeViewModel(insights: slow)
+        let run = Task { await viewModel.start() }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(viewModel.phase == .analyzing)
+        viewModel.cancelAnalysis()
+        #expect(viewModel.phase == .intro)
+        await run.value
+        #expect(viewModel.phase == .intro)
     }
 
     @Test("Con la simulación activada no se mueve nada")

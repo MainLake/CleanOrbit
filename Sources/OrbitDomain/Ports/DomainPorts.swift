@@ -151,6 +151,14 @@ public protocol TrashService: Sendable {
 public protocol RunningAppsProvider: Sendable {
     func runningApplicationsByBundleID() -> [String: String]
     func terminateGracefully(bundleIdentifier: String) async -> Bool
+    /// App abierta a la que afectaría quitar `url`: ella misma o la dueña de esa carpeta de datos.
+    func runningAppName(using url: URL) -> String?
+}
+
+public extension RunningAppsProvider {
+    func runningAppName(using url: URL) -> String? {
+        RunningAppMatcher.appName(usingDataAt: url, runningApps: runningApplicationsByBundleID())
+    }
 }
 
 /// Escáner jerárquico para el mapa del disco.

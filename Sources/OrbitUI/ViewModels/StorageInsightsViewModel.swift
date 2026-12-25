@@ -57,14 +57,17 @@ public final class StorageInsightsViewModel {
     }
 
     /// La vista debe pedir antes confirmación mediante `pendingConfirmation`.
-    public func moveToTrash(_ insight: StorageInsight) async {
-        guard !isBusy else { return }
+    /// Devuelve la entrada del historial, si se movió.
+    @discardableResult
+    public func moveToTrash(_ insight: StorageInsight) async -> UUID? {
+        guard !isBusy else { return nil }
         isBusy = true
         defer { isBusy = false }
 
         switch await trashFile.execute(insight) {
         case .failed(let reason):
             showFeedback(String(localized: "No se movió «\(insight.title)». \(reason)"), isWarning: true)
+            return nil
         case .trashed(let item, let entryID):
             trashedInsights[item.id] = insight
             insights.removeAll { $0.id == insight.id }
@@ -72,6 +75,7 @@ public final class StorageInsightsViewModel {
             showFeedback(String(localized: "«\(insight.title)» está en la Papelera. Al vaciarla se liberan \(size)."))
             lastEntryID = entryID
             await onStorageChanged()
+            return entryID
         }
     }
 

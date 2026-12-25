@@ -5,6 +5,8 @@ import SwiftUI
 struct StorageInsightsSectionView: View {
     @Bindable var viewModel: StorageInsightsViewModel
     let insights: [StorageInsight]
+    /// En falso durante una simulación.
+    let canTrash: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -68,7 +70,7 @@ struct StorageInsightsSectionView: View {
                     if kind == .personalFile {
                         Button { viewModel.pendingConfirmation = item } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
-                            .disabled(viewModel.isBusy)
+                            .disabled(viewModel.isBusy || !canTrash)
                             .help("Enviar a la Papelera")
                             .accessibilityLabel("Enviar \(item.title) a la Papelera")
                     }

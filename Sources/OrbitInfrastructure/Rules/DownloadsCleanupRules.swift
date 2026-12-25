@@ -1,6 +1,18 @@
 import Foundation
 import OrbitDomain
 
+/// Cuándo llegó algo a la carpeta. Descomprimir o copiar conserva la fecha original de los archivos,
+/// así que por sí sola haría pasar por olvidado algo de hoy.
+enum DownloadAge {
+    static func addedDate(of url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
+    }
+
+    static func latest(modified: Date?, added: Date?) -> Date? {
+        [modified, added].compactMap { $0 }.max()
+    }
+}
+
 /// Regla: Instaladores .dmg y .pkg olvidados en Descargas.
 public struct ForgottenInstallersRule: ScannerRule, Sendable {
     public let id = "orbit.rule.forgotten_installers"
@@ -28,7 +40,7 @@ public struct ForgottenInstallersRule: ScannerRule, Sendable {
             guard footprint.allocatedBytes >= context.minimumReportableBytes else { continue }
 
             let ageNote: String
-            if let modDate = footprint.latestModificationDate {
+            if let modDate = DownloadAge.latest(modified: footprint.latestModificationDate, added: DownloadAge.addedDate(of: fileURL)) {
                 let days = max(0, Int(now.timeIntervalSince(modDate) / 86_400))
                 ageNote = days == 0 ? String(localized: "Descargado hoy.") : String(localized: "En Descargas desde hace \(OrbitCountFormatter.string(days, "día", "días")).")
             } else {
@@ -63,10 +75,17 @@ public struct LargeOldDownloadsRule: ScannerRule, Sendable {
 
     private let minimumLargeFileBytes: Int64
     private let minimumAgeDays: Int
+    private let addedDate: @Sendable (URL) -> Date?
 
     public init(minimumLargeFileBytes: Int64 = 100 * 1024 * 1024, minimumAgeDays: Int = 30) {
+        self.init(minimumLargeFileBytes: minimumLargeFileBytes, minimumAgeDays: minimumAgeDays, addedDate: DownloadAge.addedDate)
+    }
+
+    /// Permite probarlo con fechas que macOS no deja cambiar.
+    init(minimumLargeFileBytes: Int64, minimumAgeDays: Int, addedDate: @escaping @Sendable (URL) -> Date?) {
         self.minimumLargeFileBytes = minimumLargeFileBytes
         self.minimumAgeDays = minimumAgeDays
+        self.addedDate = addedDate
     }
 
     public func scan(context: ScanContext) async throws -> [CleanupItem] {
@@ -84,7 +103,7 @@ public struct LargeOldDownloadsRule: ScannerRule, Sendable {
 
             let footprint = APFSFileScanner.measureFootprint(at: fileURL)
             guard footprint.allocatedBytes >= minimumLargeFileBytes,
-                  let modDate = footprint.latestModificationDate else { continue }
+                  let modDate = DownloadAge.latest(modified: footprint.latestModificationDate, added: addedDate(fileURL)) else { continue }
 
             let ageDays = Int(now.timeIntervalSince(modDate) / 86_400)
             guard ageDays >= minimumAgeDays else { continue }

@@ -41,7 +41,9 @@ public struct ScanDashboardView: View {
                 }
 
                 if viewModel.report != nil, let insights = viewModel.insights {
-                    StorageInsightsSectionView(viewModel: insights, insights: viewModel.visibleInsights)
+                    StorageInsightsSectionView(
+                        viewModel: insights, insights: viewModel.visibleInsights, canTrash: !viewModel.isDryRunEnabled
+                    )
                 }
             }
             .padding(24)

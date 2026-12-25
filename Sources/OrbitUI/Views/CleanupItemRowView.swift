@@ -25,6 +25,7 @@ public struct CleanupItemRowView: View {
                     .foregroundStyle(item.isSelected ? OrbitTheme.accentCyan : .secondary)
             }
             .buttonStyle(.plain)
+            .disabled(item.isInUseBySystem && !item.isSelected)
             .selectionAccessibility(item.title, isSelected: item.isSelected)
 
             AppIconBadgeView(

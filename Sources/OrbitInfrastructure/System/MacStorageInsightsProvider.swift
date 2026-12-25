@@ -23,10 +23,16 @@ public struct MacStorageInsightsProvider: StorageInsightsProvider, Sendable {
     }
 
     public func findInsights() async -> [StorageInsight] {
-        async let files = Task.detached(priority: .userInitiated) { largePersonalFiles() }.value
+        async let files = Self.inBackground { largePersonalFiles() }
         async let apps = largeAppData()
-        async let system = Task.detached(priority: .userInitiated) { includesSystem ? SystemStorageReader.insights() : [] }.value
+        async let system = Self.inBackground { includesSystem ? SystemStorageReader.insights() : [] }
         return await files + apps + system
+    }
+
+    /// `Task.detached` no hereda la cancelación: sin esto, Detener esperaría a recorrer toda la carpeta personal.
+    static func inBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        let task = Task.detached(priority: .userInitiated) { work() }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
     private func largePersonalFiles() -> [StorageInsight] {

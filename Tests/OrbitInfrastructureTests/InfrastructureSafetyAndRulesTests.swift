@@ -99,7 +99,7 @@ struct InfrastructureSafetyAndRulesTests {
         #expect(devFound.count == 1)
         #expect(devFound.first?.title.contains("Xcode") == true)
 
-        let oldLargeRule = LargeOldDownloadsRule(minimumLargeFileBytes: 500_000, minimumAgeDays: 30)
+        let oldLargeRule = LargeOldDownloadsRule(minimumLargeFileBytes: 500_000, minimumAgeDays: 30, addedDate: { _ in .distantPast })
         let largeFound = try await oldLargeRule.scan(context: context)
         #expect(largeFound.count == 1)
         #expect(largeFound.first?.url.lastPathComponent == "BackupViejo.zip")
