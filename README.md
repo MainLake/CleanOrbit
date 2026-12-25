@@ -8,9 +8,9 @@ Su única conexión a internet es para avisarte de las versiones nuevas: al abri
 
 ## Descargar
 
-La versión actual es la 1.0.0. Como con cualquier app que borra archivos, conviene tener una copia de seguridad y revisar la lista antes de limpiar.
+La versión 1.0.0-beta.1 es una beta: funciona, pero la han probado pocas personas y puede tener fallos. Ten una copia de seguridad y revisa la lista antes de limpiar.
 
-1. Descarga `CleanOrbit-1.0.0.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
+1. Descarga `CleanOrbit-1.0.0-beta.1.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
 2. Ábrelo y arrastra CleanOrbit a Applications.
 3. Abre la app y sigue la bienvenida para dar el Acceso total al disco. Sin ese permiso, macOS oculta algunas carpetas.
 

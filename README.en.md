@@ -8,9 +8,9 @@ Its only internet connection is to let you know about new versions: when it open
 
 ## Download
 
-The current version is 1.0.0. As with any app that deletes files, keep a backup and check the list before you clean.
+Version 1.0.0-beta.1 is a beta: it works, but few people have tested it and it may have bugs. Keep a backup and check the list before you clean.
 
-1. Download `CleanOrbit-1.0.0.dmg` from [Releases](https://github.com/MainLake/CleanOrbit/releases).
+1. Download `CleanOrbit-1.0.0-beta.1.dmg` from [Releases](https://github.com/MainLake/CleanOrbit/releases).
 2. Open it and drag CleanOrbit to Applications.
 3. Open the app and follow the welcome to turn on Full Disk Access. Without it, macOS hides some folders.
 
