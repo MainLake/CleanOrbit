@@ -29,6 +29,15 @@ public struct OrbitSettingsView: View {
                 }
                 .frame(minHeight: 24)
             }
+
+            Section {
+                Toggle("Avisar cuando haya una versión nueva", isOn: $viewModel.isUpdateNoticeEnabled)
+            } footer: {
+                Text("Al abrirse, CleanOrbit consulta la lista de versiones en GitHub y no envía ningún dato tuyo.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)

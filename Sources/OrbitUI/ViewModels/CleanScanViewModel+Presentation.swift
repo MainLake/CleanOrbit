@@ -53,6 +53,11 @@ extension CleanScanViewModel {
         return insights.insights.compactMap { $0.excluding(report.items, minimumBytes: 1_000_000_000) }
     }
 
+    /// El mismo nombre que se ve en la lista, y no el de la carpeta en disco.
+    public func displayName(of url: URL) -> String {
+        report?.items.first { $0.url == url }?.title ?? url.lastPathComponent
+    }
+
     public var bytesAwaitingReview: Int64 {
         report.map { $0.totalDiscoveredBytes - $0.selectedBytes } ?? 0
     }

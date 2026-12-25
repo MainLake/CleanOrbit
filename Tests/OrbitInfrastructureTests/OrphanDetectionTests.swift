@@ -23,7 +23,11 @@ struct OrphanDetectionTests {
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"))
 
-        for id in ["com.suite.editor", "com.abierta.app", "com.externa.app", "com.borrada.app"] {
+        let folders = [
+            "com.suite.editor", "com.abierta.app", "com.externa.app", "com.externa.app.ShipIt",
+            "com.externa.otra", "com.borrada.app"
+        ]
+        for id in folders {
             let folder = home.appendingPathComponent("Library/Application Support/\(id)", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data(repeating: 1, count: 100_000).write(to: folder.appendingPathComponent("data.bin"))
@@ -35,6 +39,7 @@ struct OrphanDetectionTests {
         ).scanInventory()
 
         #expect(report.apps.map(\.bundleIdentifier) == ["com.suite.editor"])
-        #expect(report.orphanedLeftovers.map(\.identifierHint) == ["com.borrada.app"])
+        // El auxiliar .ShipIt es de la app instalada fuera; «com.externa.otra» solo comparte fabricante.
+        #expect(Set(report.orphanedLeftovers.map(\.identifierHint)) == ["com.borrada.app", "com.externa.otra"])
     }
 }

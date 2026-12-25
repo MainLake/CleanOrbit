@@ -3,6 +3,11 @@ import OrbitDomain
 import SwiftUI
 
 extension View {
+    /// Los dibujos pequeños se pulsan con comodidad aunque midan 10 puntos.
+    func iconHitArea(_ size: CGFloat = 28) -> some View {
+        frame(minWidth: size, minHeight: size).contentShape(Rectangle())
+    }
+
     /// VoiceOver lee qué se marca y si ya lo está, en vez del nombre del dibujo.
     func selectionAccessibility(_ title: String, isSelected: Bool) -> some View {
         accessibilityLabel(title)

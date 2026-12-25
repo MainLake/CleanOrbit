@@ -5,6 +5,7 @@ import SwiftUI
 /// explica cuánto se liberó ya en disco y permite vaciar en 1 clic lo recién enviado a la Papelera.
 public struct CleanupResultBannerView: View {
     private let result: CleanupExecutionResult
+    private let nameOfFailed: (URL) -> String
     private let isBusy: Bool
     @Binding private var isConfirming: Bool
     private let onUndo: (() -> Void)?
@@ -13,6 +14,7 @@ public struct CleanupResultBannerView: View {
 
     public init(
         result: CleanupExecutionResult,
+        nameOfFailed: @escaping (URL) -> String,
         isBusy: Bool,
         isConfirming: Binding<Bool>,
         onUndo: (() -> Void)?,
@@ -20,6 +22,7 @@ public struct CleanupResultBannerView: View {
         onConfirmEmpty: @escaping () -> Void
     ) {
         self.result = result
+        self.nameOfFailed = nameOfFailed
         self.isBusy = isBusy
         self._isConfirming = isConfirming
         self.onUndo = onUndo
@@ -73,7 +76,7 @@ public struct CleanupResultBannerView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(result.failures) { failure in
-                Text("• \(failure.url.lastPathComponent): \(failure.humanReason)")
+                Text("• \(nameOfFailed(failure.url)): \(failure.humanReason)")
                     .font(.caption)
                     .foregroundStyle(OrbitTheme.reviewAmber)
             }

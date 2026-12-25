@@ -102,7 +102,7 @@ public struct DiskOverviewCardView: View {
                     .foregroundStyle(.secondary)
                 if overview.purgeableBytes > 512_000_000 {
                     Text("macOS puede liberar \(OrbitByteFormatter.string(fromBytes: overview.purgeableBytes)) más")
-                        .foregroundStyle(OrbitTheme.accentCyan)
+                        .foregroundStyle(.secondary)
                         .help("Son cachés del sistema e instantáneas locales. macOS las borra cuando falta espacio.")
                 }
             }

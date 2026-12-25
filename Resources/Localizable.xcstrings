@@ -594,6 +594,46 @@
         }
       }
     },
+    "%@: macOS lo está usando ahora." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Wird gerade von macOS verwendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: macOS is using it right now."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: macOS lo está usando ahora."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : macOS l’utilise en ce moment."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: macOS lo sta usando in questo momento."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: o macOS está usando agora."
+          }
+        }
+      }
+    },
     "%lld" : {
       "shouldTranslate" : false
     },
@@ -1076,6 +1116,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes"
+          }
+        }
+      }
+    },
+    "Al abrirse, CleanOrbit consulta la lista de versiones en GitHub y no envía ningún dato tuyo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Öffnen ruft CleanOrbit die Versionsliste bei GitHub ab und sendet keine deiner Daten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it opens, CleanOrbit checks the list of versions on GitHub and sends none of your data."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al abrirse, CleanOrbit consulta la lista de versiones en GitHub y no envía ningún dato tuyo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À l’ouverture, CleanOrbit consulte la liste des versions sur GitHub et n’envoie aucune de vos données."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All’apertura, CleanOrbit consulta l’elenco delle versioni su GitHub e non invia nessun tuo dato."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ao abrir, o CleanOrbit consulta a lista de versões no GitHub e não envia nenhum dado seu."
           }
         }
       }
@@ -2440,6 +2520,86 @@
         }
       }
     },
+    "Avisar cuando haya una versión nueva" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benachrichtigen, wenn es eine neue Version gibt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let me know when a new version is available"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar cuando haya una versión nueva"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M’avertir quand une nouvelle version est disponible"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvisami quando c’è una nuova versione"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar quando houver uma versão nova"
+          }
+        }
+      }
+    },
+    "Ayuda de macOS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS-Hilfe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS Help"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda de macOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aide macOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aiuto macOS"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuda do macOS"
+          }
+        }
+      }
+    },
     "Aún no hay limpiezas" : {
       "localizations" : {
         "de" : {
@@ -3240,6 +3400,46 @@
         }
       }
     },
+    "Carpeta bloqueada" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner blockiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder blocked"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta bloqueada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier bloqué"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cartella bloccata"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasta bloqueada"
+          }
+        }
+      }
+    },
     "Casi todo se puede deshacer" : {
       "localizations" : {
         "de" : {
@@ -3602,6 +3802,46 @@
     },
     "CleanOrbit" : {
       "shouldTranslate" : false
+    },
+    "CleanOrbit %@ ya está disponible." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CleanOrbit %@ ist jetzt verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CleanOrbit %@ is now available."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CleanOrbit %@ ya está disponible."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CleanOrbit %@ est disponible."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CleanOrbit %@ è ora disponibile."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O CleanOrbit %@ já está disponível."
+          }
+        }
+      }
     },
     "CleanOrbit lo detendrá y quitará su arranque automático." : {
       "localizations" : {
@@ -5603,6 +5843,46 @@
         }
       }
     },
+    "Devuelto en parte" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilweise wiederhergestellt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partly restored"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devuelto en parte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauré en partie"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristinato in parte"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurado em parte"
+          }
+        }
+      }
+    },
     "Disco" : {
       "localizations" : {
         "de" : {
@@ -6883,6 +7163,46 @@
         }
       }
     },
+    "Esta carpeta está vacía" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Ordner ist leer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder is empty"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta carpeta está vacía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce dossier est vide"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa cartella è vuota"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta pasta está vazia"
+          }
+        }
+      }
+    },
     "Estado guardado de ventana" : {
       "localizations" : {
         "de" : {
@@ -7239,6 +7559,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guarda senhas ou chaves de acesso."
+          }
+        }
+      }
+    },
+    "Has elegido %@ (%@).\n\nEstos restos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con esas aplicaciones.\n\nIrán a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast %@ (%@) ausgewählt.\n\nDiese Reste können Dokumente, Spielstände, Projekte oder Datenbanken enthalten, die du mit diesen Apps erstellt hast.\n\nSie kommen in den Papierkorb. Du kannst das im Verlauf rückgängig machen, solange du ihn nicht leerst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You selected %@ (%@).\n\nThese leftovers may include documents, saved games, projects or databases you created with those apps.\n\nThey will go to the Trash. You can undo this in History as long as you don’t empty it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has elegido %@ (%@).\n\nEstos restos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con esas aplicaciones.\n\nIrán a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous avez choisi %@ (%@).\n\nCes restes peuvent inclure des documents, des parties enregistrées, des projets ou des bases de données que vous avez créés avec ces apps.\n\nIls iront dans la corbeille. Vous pouvez annuler dans Historique tant que vous ne la videz pas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai scelto %@ (%@).\n\nQuesti residui possono includere documenti, partite salvate, progetti o database che hai creato con quelle app.\n\nAndranno nel Cestino. Puoi annullare da Cronologia finché non lo svuoti."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você escolheu %@ (%@).\n\nEstes restos podem incluir documentos, jogos salvos, projetos ou bancos de dados que você criou com esses apps.\n\nEles irão para o Lixo. Você pode desfazer no Histórico enquanto não esvaziá-lo."
           }
         }
       }
@@ -10123,42 +10483,42 @@
         }
       }
     },
-    "No envía ningún dato fuera de tu Mac." : {
+    "No envía ningún dato tuyo. Al abrirse, solo consulta en GitHub si hay una versión nueva." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es werden keine Daten von deinem Mac gesendet."
+            "value" : "Es werden keine deiner Daten gesendet. Beim Öffnen wird nur bei GitHub nach einer neuen Version gesucht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It doesn’t send any data from your Mac."
+            "value" : "It sends none of your data. When it opens, it only checks GitHub for a new version."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No envía ningún dato fuera de tu Mac."
+            "value" : "No envía ningún dato tuyo. Al abrirse, solo consulta en GitHub si hay una versión nueva."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune donnée ne quitte votre Mac."
+            "value" : "Aucune de vos données n’est envoyée. À l’ouverture, l’app vérifie seulement sur GitHub s’il existe une nouvelle version."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun dato esce dal tuo Mac."
+            "value" : "Non invia nessun tuo dato. All’apertura controlla solo su GitHub se c’è una nuova versione."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não envia nenhum dado para fora do seu Mac."
+            "value" : "Não envia nenhum dado seu. Ao abrir, só consulta no GitHub se há uma versão nova."
           }
         }
       }
@@ -10679,6 +11039,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível fechar “%@”. Veja se há documentos não salvos."
+          }
+        }
+      }
+    },
+    "No se pudo comprobar que sea el mismo elemento, así que no se borró. Puedes borrarlo tú desde la Papelera." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ließ sich nicht prüfen, ob es dasselbe Objekt ist, daher wurde es nicht gelöscht. Du kannst es selbst im Papierkorb löschen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t confirm it’s the same item, so it wasn’t deleted. You can delete it yourself from the Trash."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo comprobar que sea el mismo elemento, así que no se borró. Puedes borrarlo tú desde la Papelera."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de vérifier qu’il s’agit du même élément, il n’a donc pas été supprimé. Vous pouvez le supprimer vous-même depuis la corbeille."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile verificare che sia lo stesso elemento, quindi non è stato eliminato. Puoi eliminarlo tu dal Cestino."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível confirmar que é o mesmo item, então ele não foi apagado. Você pode apagá-lo pelo Lixo."
+          }
+        }
+      }
+    },
+    "No se pudo guardar el historial. Cuando cierres CleanOrbit, no podrás deshacer desde Historial lo que acabas de limpiar. Lo que se envió a la Papelera sigue allí." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Verlauf konnte nicht gesichert werden. Wenn du CleanOrbit beendest, kannst du das gerade Bereinigte nicht mehr über den Verlauf rückgängig machen. Was in den Papierkorb gelegt wurde, ist noch dort."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The history couldn’t be saved. Once you quit CleanOrbit, you won’t be able to undo what you just cleaned from History. What was moved to the Trash is still there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar el historial. Cuando cierres CleanOrbit, no podrás deshacer desde Historial lo que acabas de limpiar. Lo que se envió a la Papelera sigue allí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’historique n’a pas pu être enregistré. Une fois CleanOrbit fermé, vous ne pourrez plus annuler depuis Historique ce que vous venez de nettoyer. Ce qui a été placé dans la corbeille s’y trouve toujours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile salvare la cronologia. Quando chiuderai CleanOrbit, non potrai annullare da Cronologia ciò che hai appena pulito. Ciò che è stato spostato nel Cestino è ancora lì."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível salvar o histórico. Quando você fechar o CleanOrbit, não poderá desfazer pelo Histórico o que acabou de limpar. O que foi movido para o Lixo continua lá."
           }
         }
       }
@@ -12123,6 +12563,86 @@
         }
       }
     },
+    "Quitar la app y sus datos (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App und zugehörige Daten entfernen (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the app and its data (%@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar la app y sus datos (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer l’app et ses données (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi l’app e i suoi dati (%@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover o app e seus dados (%@)"
+          }
+        }
+      }
+    },
+    "Quitar solo la app (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur die App entfernen (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove only the app (%@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar solo la app (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer seulement l’app (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi solo l’app (%@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover só o app (%@)"
+          }
+        }
+      }
+    },
     "Qué ocupa cada carpeta" : {
       "localizations" : {
         "de" : {
@@ -13399,6 +13919,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Simular %@"
+          }
+        }
+      }
+    },
+    "Sin analizar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht gescannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not scanned yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin analizar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore analysé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ancora analizzato"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não analisado"
           }
         }
       }
@@ -15123,6 +15683,46 @@
         }
       }
     },
+    "Ver la versión nueva" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Version ansehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See the new version"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver la versión nueva"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir la nouvelle version"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vedi la nuova versione"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver a versão nova"
+          }
+        }
+      }
+    },
     "Ver resultado" : {
       "localizations" : {
         "de" : {
@@ -15599,6 +16199,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Você já o tinha apagado."
+          }
+        }
+      }
+    },
+    "Ya no es el mismo elemento que estaba en la Papelera, así que no se borró." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist nicht mehr dasselbe Objekt, das im Papierkorb lag, daher wurde es nicht gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s no longer the same item that was in the Trash, so it wasn’t deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no es el mismo elemento que estaba en la Papelera, así que no se borró."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n’est plus le même élément que celui qui était dans la corbeille, il n’a donc pas été supprimé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è più lo stesso elemento che era nel Cestino, quindi non è stato eliminato."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é mais o mesmo item que estava no Lixo, então ele não foi apagado."
           }
         }
       }
@@ -16523,6 +17163,46 @@
         }
       }
     },
+    "macOS lo está usando" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird von macOS verwendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In use by macOS"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS lo está usando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé par macOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In uso da macOS"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em uso pelo macOS"
+          }
+        }
+      }
+    },
     "macOS no permitió sacarlo. Ábrelo en la Papelera y elige «Sacar de la Papelera»." : {
       "localizations" : {
         "de" : {
@@ -16766,6 +17446,46 @@
         }
       }
     },
+    "«%@» está abierta. Ciérrala y vuelve a intentarlo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist geöffnet. Beende die App und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is open. Quit it and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» está abierta. Ciérrala y vuelve a intentarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » est ouverte. Fermez-la et réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” è aperta. Chiudila e riprova."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” está aberto. Feche-o e tente novamente."
+          }
+        }
+      }
+    },
     "«%@» está cerrada. Ya puedes desinstalarla." : {
       "localizations" : {
         "de" : {
@@ -16842,6 +17562,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” está no Lixo (%@). Você pode desfazer no Histórico."
+          }
+        }
+      }
+    },
+    "«%@» está en la Papelera (%@). Sus datos siguen en tu Mac. Puedes deshacerlo en Historial." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ liegt im Papierkorb (%@). Die zugehörigen Daten sind weiterhin auf deinem Mac. Du kannst das im Verlauf rückgängig machen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is in the Trash (%@). Its data is still on your Mac. You can undo this in History."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» está en la Papelera (%@). Sus datos siguen en tu Mac. Puedes deshacerlo en Historial."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » est dans la corbeille (%@). Ses données sont toujours sur votre Mac. Vous pouvez annuler dans Historique."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” è nel Cestino (%@). I suoi dati sono ancora sul tuo Mac. Puoi annullare da Cronologia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” está no Lixo (%@). Seus dados continuam no seu Mac. Você pode desfazer no Histórico."
           }
         }
       }
@@ -17006,6 +17766,46 @@
         }
       }
     },
+    "«%@» ocupa %@ y sus datos ocupan %@.\n\nLos datos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con ella. Si quitas solo la app, sus datos se quedan en tu Mac.\n\nLo que quites irá a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ belegt %@ und die zugehörigen Daten belegen %@.\n\nDie Daten können Dokumente, Spielstände, Projekte oder Datenbanken enthalten, die du damit erstellt hast. Wenn du nur die App entfernst, bleiben ihre Daten auf deinem Mac.\n\nWas du entfernst, kommt in den Papierkorb. Du kannst das im Verlauf rückgängig machen, solange du ihn nicht leerst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” takes up %@ and its data takes up %@.\n\nThe data may include documents, saved games, projects or databases you created with it. If you remove only the app, its data stays on your Mac.\n\nWhat you remove will go to the Trash. You can undo this in History as long as you don’t empty it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» ocupa %@ y sus datos ocupan %@.\n\nLos datos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con ella. Si quitas solo la app, sus datos se quedan en tu Mac.\n\nLo que quites irá a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » occupe %@ et ses données occupent %@.\n\nLes données peuvent inclure des documents, des parties enregistrées, des projets ou des bases de données que vous avez créés avec elle. Si vous supprimez seulement l’app, ses données restent sur votre Mac.\n\nCe que vous supprimez ira dans la corbeille. Vous pouvez annuler dans Historique tant que vous ne la videz pas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” occupa %@ e i suoi dati occupano %@.\n\nI dati possono includere documenti, partite salvate, progetti o database che hai creato con l’app. Se rimuovi solo l’app, i suoi dati restano sul tuo Mac.\n\nCiò che rimuovi andrà nel Cestino. Puoi annullare da Cronologia finché non lo svuoti."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” ocupa %@ e seus dados ocupam %@.\n\nOs dados podem incluir documentos, jogos salvos, projetos ou bancos de dados que você criou com ele. Se você remover só o app, os dados ficam no seu Mac.\n\nO que você remover irá para o Lixo. Você pode desfazer no Histórico enquanto não esvaziá-lo."
+          }
+        }
+      }
+    },
     "«%@» sigue en marcha. Ciérralo y vuelve a intentarlo." : {
       "localizations" : {
         "de" : {
@@ -17042,46 +17842,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” continua em execução. Feche-o e tente de novo."
-          }
-        }
-      }
-    },
-    "«%@» y sus datos (%@) irán a la Papelera. Puedes deshacerlo en Historial." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%@“ und die zugehörigen Daten (%@) kommen in den Papierkorb. Du kannst das im Verlauf rückgängig machen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@” and its data (%@) will go to the Trash. You can undo this in History."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«%@» y sus datos (%@) irán a la Papelera. Puedes deshacerlo en Historial."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« %@ » et ses données (%@) iront dans la corbeille. Vous pouvez annuler dans Historique."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@” e i suoi dati (%@) andranno nel Cestino. Puoi annullare da Cronologia."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@” e seus dados (%@) irão para o Lixo. Você pode desfazer no Histórico."
           }
         }
       }
@@ -17442,6 +18202,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mover este arquivo para o Lixo?"
+          }
+        }
+      }
+    },
+    "¿Enviar estos restos a la Papelera?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Reste in den Papierkorb legen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move these leftovers to the Trash?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Enviar estos restos a la Papelera?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placer ces restes dans la corbeille ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spostare questi residui nel Cestino?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover estes restos para o Lixo?"
           }
         }
       }

@@ -24,7 +24,7 @@ extension SystemPathGuard {
         if ProtectedPathCatalog.personalFolders.contains(where: { relative.hasPrefix($0 + "/") }) {
             return personalItemRemoval(url, relative: relative)
         }
-        return removalByGeneralRules(url)
+        return otherHomeItemRemoval(url, relative: relative)
     }
 
     /// Acepta solo un archivo o enlace situado directamente en una carpeta de comandos o de arranques.
@@ -47,6 +47,16 @@ extension SystemPathGuard {
         case .allowed: return .allowed
         case .blocked(let reason): return .blocked(reason: reason)
         }
+    }
+
+    /// Descargas, carpetas creadas por el usuario y demás: lo que no se reconoce como recuperable se avisa.
+    private func otherHomeItemRemoval(_ url: URL, relative: String) -> ManualRemoval {
+        let general = removalByGeneralRules(url)
+        let isLibrary = relative.hasPrefix("library/")
+        let isApp = relative.hasPrefix("applications/") && relative.hasSuffix(".app")
+        guard general.isAllowed, !isLibrary, !isApp,
+              ProjectArtifact.recognize(url, homeDirectory: homeDirectory) == nil else { return general }
+        return packageRemovalBlock(url, relative: relative) ?? .personal(inICloud: Self.isInICloud(url))
     }
 
     private func hiddenItemRemoval(_ url: URL, relative: String) -> ManualRemoval {
@@ -79,14 +89,22 @@ extension SystemPathGuard {
         if components.contains(where: { $0.hasPrefix(".") }) {
             return .blocked(reason: String(localized: "Son datos internos de tus aplicaciones."))
         }
+        return packageRemovalBlock(url, relative: relative) ?? .personal(inICloud: Self.isInICloud(url))
+    }
+
+    /// La fototeca y el interior de los paquetes no se tocan, estén en la carpeta que estén.
+    private func packageRemovalBlock(_ url: URL, relative: String) -> ManualRemoval? {
         if relative.hasSuffix(".photoslibrary") {
             return .blocked(reason: String(localized: "Es tu fototeca. Borra las fotos desde la app Fotos."))
         }
-        if Self.isInsidePackage(url, depth: components.count - 1) {
+        if Self.isInsidePackage(url, depth: relative.split(separator: "/").count - 1) {
             return .blocked(reason: String(localized: "Forma parte de una app, fototeca o proyecto."))
         }
-        let isInICloud = (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
-        return .personal(inICloud: isInICloud)
+        return nil
+    }
+
+    private static func isInICloud(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
     }
 
     /// Comprueba las `depth` carpetas que contienen el elemento.

@@ -59,9 +59,9 @@ private actor RecordingTrashService: TrashService {
         return TrashBatchResult(records: records, failures: [])
     }
 
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult {
-        permanentlyDeletedHistory.append(contentsOf: urls)
-        return TrashBatchResult(trashedURLs: urls, failures: [])
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult {
+        permanentlyDeletedHistory.append(contentsOf: targets.map(\.url))
+        return TrashBatchResult(trashedURLs: targets.map(\.url), failures: [])
     }
 }
 

@@ -48,7 +48,7 @@ public struct MacDiskMetricsProvider: DiskMetricsProvider, Sendable {
 
 /// Servicio de Papelera nativa y liberación física restringida exclusivamente a ~/.Trash.
 public struct WorkspaceTrashService: TrashService, Sendable {
-    private let trashPrefix: String
+    let trashPrefix: String
 
     public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
         let homePath = homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
@@ -84,38 +84,7 @@ public struct WorkspaceTrashService: TrashService, Sendable {
         }.value
     }
 
-    public func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult {
-        let allowedPrefix = trashPrefix
-        return await Task.detached(priority: .userInitiated) {
-            var records: [TrashedItemRecord] = []
-            var failures: [TrashItemFailure] = []
-            let fm = FileManager.default
-
-            for url in urls {
-                let normalized = url.resolvingSymlinksInPath().standardizedFileURL.path
-                // Seguro físico inquebrantable: removeItem jamás puede ejecutarse fuera de ~/.Trash/
-                guard normalized.hasPrefix(allowedPrefix) else {
-                    failures.append(
-                        TrashItemFailure(
-                            url: url,
-                            humanReason: String(localized: "Solo se puede borrar para siempre lo que está en la Papelera.")
-                        )
-                    )
-                    continue
-                }
-                guard fm.fileExists(atPath: normalized) else { continue }
-                do {
-                    try fm.removeItem(atPath: normalized)
-                    records.append(TrashedItemRecord(originalURL: url, trashedURL: nil))
-                } catch let nsError as NSError {
-                    failures.append(TrashItemFailure(url: url, humanReason: Self.humanize(error: nsError, url: url)))
-                }
-            }
-            return TrashBatchResult(records: records, failures: failures)
-        }.value
-    }
-
-    private static func humanize(error: NSError, url: URL) -> String {
+    static func humanize(error: NSError, url: URL) -> String {
         let isPermissionError = error.domain == NSCocoaErrorDomain && error.code == NSFileWriteNoPermissionError
         // Un elemento bloqueado también da "sin permiso", pero el Acceso total al disco no lo soluciona.
         if (try? url.resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable == true {
@@ -139,10 +108,24 @@ public struct WorkspaceRunningAppsProvider: RunningAppsProvider, Sendable {
         var mapping: [String: String] = [:]
         for app in NSWorkspace.shared.runningApplications {
             if let bundleID = app.bundleIdentifier {
-                mapping[bundleID] = app.localizedName ?? bundleID
+                // Los procesos internos de macOS no son apps que el usuario haya abierto ni deba cerrar.
+                let isSystemProcess = bundleID.hasPrefix("com.apple.") && app.activationPolicy != .regular
+                mapping[bundleID] = isSystemProcess ? CleanupItem.systemProcessName : app.localizedName ?? bundleID
             }
         }
         return mapping
+    }
+
+    public func runningAppName(using url: URL) -> String? {
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        if url.pathExtension.lowercased() == "app",
+           let app = NSWorkspace.shared.runningApplications.first(where: {
+               guard let running = $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path else { return false }
+               return running == path || running.hasPrefix(path + "/")
+           }) {
+            return app.localizedName ?? url.deletingPathExtension().lastPathComponent
+        }
+        return RunningAppMatcher.appName(usingDataAt: url, runningApps: runningApplicationsByBundleID())
     }
 
     public func terminateGracefully(bundleIdentifier: String) async -> Bool {

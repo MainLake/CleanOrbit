@@ -143,13 +143,22 @@ public struct TrashBatchResult: Sendable, Equatable {
 /// Servicio de Papelera nativa y liberación física controlada de elementos en Papelera.
 public protocol TrashService: Sendable {
     func moveToTrash(urls: [URL]) async -> TrashBatchResult
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult
+    /// Solo borra cada elemento si sigue siendo el mismo archivo; si no, lo devuelve como fallo.
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult
 }
 
 /// Proveedor y controlador amable de aplicaciones en ejecución.
 public protocol RunningAppsProvider: Sendable {
     func runningApplicationsByBundleID() -> [String: String]
     func terminateGracefully(bundleIdentifier: String) async -> Bool
+    /// App abierta a la que afectaría quitar `url`: ella misma o la dueña de esa carpeta de datos.
+    func runningAppName(using url: URL) -> String?
+}
+
+public extension RunningAppsProvider {
+    func runningAppName(using url: URL) -> String? {
+        RunningAppMatcher.appName(usingDataAt: url, runningApps: runningApplicationsByBundleID())
+    }
 }
 
 /// Escáner jerárquico para el mapa del disco.

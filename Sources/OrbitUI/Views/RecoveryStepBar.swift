@@ -8,7 +8,6 @@ struct RecoveryStepBar: View {
 
     var body: some View {
         let selected = viewModel.selectedBytes(in: step)
-        let isLast = viewModel.steps.last == step
         HStack(spacing: 12) {
             Button("Atrás") { viewModel.goBack() }
                 .disabled(viewModel.steps.first == step || viewModel.isBusy)
@@ -20,8 +19,7 @@ struct RecoveryStepBar: View {
                     .tint(step == .trash ? .red : OrbitTheme.cleanAction)
                     .disabled(viewModel.isBusy)
             }
-            Button(isLast ? "Ver resultado" : "Siguiente") { Task { await viewModel.advance() } }
-                .disabled(viewModel.isBusy)
+            nextButton(isLast: viewModel.steps.last == step, isMainAction: selected == 0)
         }
         .controlSize(.large)
         .padding(.horizontal, 24)
@@ -30,9 +28,21 @@ struct RecoveryStepBar: View {
         .overlay(alignment: .top) { Divider() }
     }
 
+    /// Sin nada marcado, seguir es lo único que queda por hacer: se destaca y responde a Intro.
+    @ViewBuilder
+    private func nextButton(isLast: Bool, isMainAction: Bool) -> some View {
+        let button = Button(isLast ? "Ver resultado" : "Siguiente") { Task { await viewModel.advance() } }
+            .disabled(viewModel.isBusy)
+        if isMainAction {
+            button.buttonStyle(.borderedProminent).tint(OrbitTheme.accentIndigo).keyboardShortcut(.defaultAction)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
     private func cleanTitle(_ bytes: Int64) -> String {
         let size = OrbitByteFormatter.string(fromBytes: bytes)
-        if viewModel.scan.isDryRunEnabled { return "Simular \(size)" }
+        if viewModel.scan.isDryRunEnabled { return String(localized: "Simular \(size)") }
         return step == .trash ? String(localized: "Borrar \(size)…") : String(localized: "Enviar \(size) a la Papelera")
     }
 }
@@ -42,6 +52,8 @@ struct RecoveryCleanupFeedbackBar: View {
     let scan: CleanScanViewModel
 
     var body: some View {
+        // Va aparte: si algo no se pudo devolver, el resultado de la limpieza no debe taparlo.
+        FeedbackBar(message: scan.undoMessage, isWarning: scan.undoIsWarning) { scan.undoMessage = nil }
         if let result = scan.lastCleanupResult {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
@@ -53,7 +65,7 @@ struct RecoveryCleanupFeedbackBar: View {
                             .disabled(scan.isCleaning)
                     }
                 }
-                let problems = result.skippedReasons + result.failures.map { "\($0.url.lastPathComponent): \($0.humanReason)" }
+                let problems = result.skippedReasons + result.failures.map { "\(scan.displayName(of: $0.url)): \($0.humanReason)" }
                 ForEach(problems.prefix(4), id: \.self) { problem in
                     Text("• \(problem)").font(.caption).foregroundStyle(.secondary)
                 }
@@ -64,11 +76,6 @@ struct RecoveryCleanupFeedbackBar: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
             .background(.bar)
-        } else if let message = scan.undoMessage {
-            FeedbackNoticeView(message: message, isWarning: scan.undoIsWarning)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 10)
-                .background(.bar)
         }
     }
 

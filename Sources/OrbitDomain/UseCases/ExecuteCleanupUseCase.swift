@@ -16,9 +16,12 @@ public struct ExecuteCleanupUseCase: Sendable {
         self.runningAppsProvider = runningAppsProvider
     }
 
+    /// Limpia los elementos de uno en uno. `onItemCleaned` se espera tras cada uno, para registrarlo antes de seguir
+    /// con el siguiente; en una simulación no se llama nunca.
     public func execute(
         items: [CleanupItem],
-        options: CleanupExecutionOptions = CleanupExecutionOptions()
+        options: CleanupExecutionOptions = CleanupExecutionOptions(),
+        onItemCleaned: @Sendable (CleanupHistoryItem) async -> Void = { _ in }
     ) async -> CleanupExecutionResult {
         let selectedItems = items.filter(\.isSelected)
         let runningApps = runningAppsProvider.runningApplicationsByBundleID()
@@ -38,7 +41,11 @@ public struct ExecuteCleanupUseCase: Sendable {
 
             if options.skipRunningApps,
                let active = RunningAppMatcher.match(item: item, runningApps: runningApps) {
-                skippedReasons.append(String(localized: "\(item.title): cierra \(active.name) para limpiarlo."))
+                skippedReasons.append(
+                    active.name == CleanupItem.systemProcessName
+                        ? String(localized: "\(item.title): macOS lo está usando ahora.")
+                        : String(localized: "\(item.title): cierra \(active.name) para limpiarlo.")
+                )
                 continue
             }
 
@@ -76,59 +83,79 @@ public struct ExecuteCleanupUseCase: Sendable {
             )
         }
 
-        var cleanedIDs = Set<UUID>()
-        var totalCleanedBytes: Int64 = 0
-        var physicallyFreed: Int64 = 0
-        var pendingTrash: [PendingTrashItem] = []
-        var allFailures: [TrashItemFailure] = []
-        var historyItems: [CleanupHistoryItem] = []
-
-        if !itemsAlreadyInTrash.isEmpty {
-            let purgeResult = await trashService.permanentlyDeleteFromTrash(urls: itemsAlreadyInTrash.map(\.url))
-            let purgedSet = Set(purgeResult.trashedURLs.map { $0.standardizedFileURL.path })
-            for item in itemsAlreadyInTrash where purgedSet.contains(item.url.standardizedFileURL.path) {
-                cleanedIDs.insert(item.id)
-                totalCleanedBytes += item.allocatedBytes
-                physicallyFreed += item.allocatedBytes
-                let record = TrashedItemRecord(originalURL: item.url, trashedURL: nil)
-                historyItems.append(
-                    CleanupHistoryItem(id: item.id, title: item.title, record: record, allocatedBytes: item.allocatedBytes)
-                )
+        var progress = CleanupProgress(skippedReasons: skippedReasons)
+        for item in itemsAlreadyInTrash {
+            let target = TrashDeletionTarget(url: item.url, expectedFileNumber: item.trashedFileNumber)
+            let result = await trashService.permanentlyDeleteFromTrash([target])
+            let record = result.records.first.map { _ in TrashedItemRecord(originalURL: item.url, trashedURL: nil) }
+            if let cleaned = progress.add(item, record: record, permanently: true, failures: result.failures) {
+                await onItemCleaned(cleaned)
             }
-            allFailures.append(contentsOf: purgeResult.failures)
+        }
+        // Lo que está dentro de otra carpeta marcada va antes que ella: después ya no estaría en su sitio.
+        let innerFirst = itemsToMoveToTrash.filter { item in itemsToMoveToTrash.contains { item.isInside($0) } }
+            .sorted { $0.url.pathComponents.count > $1.url.pathComponents.count }
+        let innerIDs = Set(innerFirst.map(\.id))
+        for item in innerFirst + itemsToMoveToTrash.filter({ !innerIDs.contains($0.id) }) {
+            let result = await trashService.moveToTrash(urls: [item.url])
+            var failures = result.failures
+            if result.records.isEmpty && failures.isEmpty {
+                failures = [TrashItemFailure(url: item.url, humanReason: String(localized: "El archivo ya no está ahí."))]
+            }
+            if let cleaned = progress.add(item, record: result.records.first, permanently: false, failures: failures) {
+                await onItemCleaned(cleaned)
+            }
         }
 
-        if !itemsToMoveToTrash.isEmpty {
-            let moveResult = await trashService.moveToTrash(urls: itemsToMoveToTrash.map(\.url))
-            let recordsByPath = Dictionary(
-                moveResult.records.map { ($0.originalURL.standardizedFileURL.path, $0) },
-                uniquingKeysWith: { first, _ in first }
+        return options.freeSpaceImmediately ? await purgePendingTrash(from: progress.result) : progress.result
+    }
+}
+
+/// Suma lo limpiado a medida que ocurre.
+private struct CleanupProgress {
+    let skippedReasons: [String]
+    private var cleanedIDs = Set<UUID>()
+    private var cleanedBytes: Int64 = 0
+    private var physicallyFreedBytes: Int64 = 0
+    private var pendingTrash: [PendingTrashItem] = []
+    private var failures: [TrashItemFailure] = []
+    private var historyItems: [CleanupHistoryItem] = []
+
+    init(skippedReasons: [String]) {
+        self.skippedReasons = skippedReasons
+    }
+
+    /// `permanently` distingue lo borrado para siempre de lo que macOS movió sin decir adónde.
+    /// Devuelve lo que hay que apuntar en el historial, o nil si el elemento no se limpió.
+    mutating func add(
+        _ item: CleanupItem, record: TrashedItemRecord?, permanently: Bool, failures newFailures: [TrashItemFailure]
+    ) -> CleanupHistoryItem? {
+        failures += newFailures
+        guard let record else { return nil }
+        cleanedIDs.insert(item.id)
+        cleanedBytes += item.allocatedBytes
+        if permanently {
+            physicallyFreedBytes += item.allocatedBytes
+        } else if let trashURL = record.trashedURL {
+            pendingTrash.append(
+                PendingTrashItem(url: trashURL, allocatedBytes: item.allocatedBytes, fileNumber: record.fileNumber)
             )
-
-            for item in itemsToMoveToTrash {
-                guard let record = recordsByPath[item.url.standardizedFileURL.path] else { continue }
-                cleanedIDs.insert(item.id)
-                totalCleanedBytes += item.allocatedBytes
-                historyItems.append(
-                    CleanupHistoryItem(id: item.id, title: item.title, record: record, allocatedBytes: item.allocatedBytes)
-                )
-                if let trashURL = record.trashedURL {
-                    pendingTrash.append(PendingTrashItem(url: trashURL, allocatedBytes: item.allocatedBytes))
-                }
-            }
-            allFailures.append(contentsOf: moveResult.failures)
         }
+        let cleaned = CleanupHistoryItem(id: item.id, title: item.title, record: record, allocatedBytes: item.allocatedBytes)
+        historyItems.append(cleaned)
+        return cleaned
+    }
 
-        let result = CleanupExecutionResult(
+    var result: CleanupExecutionResult {
+        CleanupExecutionResult(
             isDryRun: false,
             cleanedItemIDs: cleanedIDs,
-            freedBytes: totalCleanedBytes,
-            physicallyFreedBytes: physicallyFreed,
+            freedBytes: cleanedBytes,
+            physicallyFreedBytes: physicallyFreedBytes,
             pendingTrashItems: pendingTrash,
             skippedReasons: skippedReasons,
-            failures: allFailures,
+            failures: failures,
             historyItems: historyItems
         )
-        return options.freeSpaceImmediately ? await purgePendingTrash(from: result) : result
     }
 }

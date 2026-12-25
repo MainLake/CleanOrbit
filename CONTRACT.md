@@ -8,6 +8,7 @@ CleanOrbit es una app nativa de macOS, gratuita y de código abierto, para recup
 
 - No tiene suscripciones ni funciones de pago.
 - Solo se ejecuta cuando el usuario la abre. No instala procesos en segundo plano.
+- La única conexión a internet es la consulta de versiones nuevas en GitHub al abrirse. Se puede desactivar y no envía datos del usuario.
 - Está escrita para personas sin conocimientos técnicos. Cada elemento dice qué es, de qué app viene y qué pasa al borrarlo. Una ruta del sistema no basta como explicación.
 
 ## Seguridad de los archivos
@@ -27,13 +28,15 @@ Las reglas de limpieza solo tienen una excepción dentro de Documentos: las carp
 Las demás excepciones exigen que el usuario elija un elemento y lo confirme. Las reglas de limpieza no pueden usarlas:
 
 - Archivos personales sueltos (`validatePersonalFileRemoval`). Se envían a la Papelera de uno en uno. No se aceptan carpetas, enlaces, `~/Library` ni el interior de paquetes, como fototecas o proyectos. CleanOrbit nunca los marca ni los propone en grupo.
-- Mapa del disco (`manualRemoval`). Permite enviar a la Papelera un elemento de Documentos, Escritorio, Imágenes, Películas o Música, o la carpeta oculta de una herramienta. Siguen bloqueados esas carpetas principales, el interior de paquetes, la fototeca, las credenciales (`.ssh`, `.gnupg`, `.aws`…), los archivos ocultos sueltos de la carpeta personal y los datos internos de `~/Library`.
+- Mapa del disco (`manualRemoval`). Permite enviar a la Papelera un elemento de la carpeta personal o la carpeta oculta de una herramienta. Por defecto, todo lo que hay en la carpeta personal se trata como del usuario, también en Descargas y en las carpetas que él ha creado: antes de quitarlo se avisa de que no se vuelve a crear. Solo van sin ese aviso lo que un proyecto de código puede regenerar, lo que se puede limpiar en `~/Library`, las cachés ocultas permitidas (`.cache`, `.npm/_cacache`) y las apps de `~/Applications` y `/Applications`. Las carpetas ocultas de herramientas tienen su propio aviso. Siguen bloqueadas las carpetas principales (Documentos, Escritorio, Imágenes, Películas, Música, Descargas, Aplicaciones y Biblioteca), las credenciales (`.ssh`, `.gnupg`, `.aws`…), los archivos ocultos sueltos de la carpeta personal y los datos internos de `~/Library`. Dentro de Documentos, Escritorio, Imágenes, Películas y Música también se bloquean los elementos ocultos. Las fototecas y el interior de los paquetes están bloqueados en toda la carpeta personal.
 - Programas de terminal. Solo se ofrecen si un comando de `~/.local/bin` o `~/bin`, o un arranque de `~/Library/LaunchAgents`, apunta a su carpeta y a ninguna otra. Antes de moverlos se comprueban otra vez y se detienen; si siguen en marcha, no se mueve nada. Los archivos de la terminal (`.zshrc`, `.zprofile`…) no se modifican, solo se informa.
 
 ### Borrado
 
 - Los archivos van a la Papelera. Borrarlos para siempre necesita otra confirmación.
-- No se borran los cachés de una app abierta sin avisar o permitir omitirla.
+- No se borran los cachés de una app abierta sin avisar o permitir omitirla. El mapa no quita una app abierta ni sus cachés.
+- «Liberar» borra solo lo que envió a la Papelera esa misma limpieza o ese recorrido, nunca lo de otras pantallas.
+- Desinstalar una copia de una app no se lleva los datos que usa otra copia instalada.
 - Los tamaños son los que cada archivo ocupa de verdad en el disco. Los archivos de iCloud que no están descargados no cuentan.
 - Toda limpieza se puede simular sin modificar el disco.
 

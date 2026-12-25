@@ -104,12 +104,16 @@ struct RecoveryStepView: View {
                 .font(.callout.weight(.medium))
                 .foregroundStyle(OrbitTheme.safeGreen)
         } else if step == .personalFiles, let insights = scan.insights {
-            PersonalFilesListView(viewModel: insights, files: viewModel.personalFiles, canTrash: !scan.isDryRunEnabled)
+            PersonalFilesListView(
+                viewModel: insights, files: viewModel.personalFiles, canTrash: !scan.isDryRunEnabled,
+                onTrashed: { await viewModel.addToTotals($0) }
+            )
         } else {
             LazyVStack(spacing: 8) {
                 ForEach(viewModel.items(in: step)) { item in
                     CleanupItemRowView(
                         item: item,
+                        isClosingApp: scan.closingItemID == item.id,
                         onToggle: { scan.toggleItem(item.id) },
                         onCloseRunningApp: { Task { await scan.closeRunningAppAndSelect(item.id) } }
                     )

@@ -21,10 +21,6 @@ public struct CleanupHistoryView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let message = viewModel.feedbackMessage {
-                    FeedbackNoticeView(message: message, isWarning: viewModel.feedbackIsWarning)
-                }
-
                 ForEach(viewModel.entries) { entry in
                     CleanupHistoryEntryView(
                         entry: entry,
@@ -41,13 +37,24 @@ public struct CleanupHistoryView: View {
                         systemImage: "clock.arrow.circlepath",
                         description: Text("Lo que limpies a partir de ahora aparecerá aquí.")
                     )
+                    .frame(maxWidth: .infinity)
                     .padding(.top, 60)
                 }
             }
             .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            FeedbackBar(
+                message: viewModel.feedbackMessage, isWarning: viewModel.feedbackIsWarning, onDismiss: viewModel.dismissFeedback
+            )
         }
         .navigationTitle("Historial")
-        .task { await viewModel.refresh() }
+        .task {
+            // Un aviso de la visita anterior ya no viene a cuento.
+            viewModel.dismissFeedback()
+            await viewModel.refresh()
+        }
         .onChange(of: controlActiveState) { _, state in
             // Al volver de Finder, la Papelera pudo cambiar.
             if state == .key { Task { await viewModel.refresh() } }

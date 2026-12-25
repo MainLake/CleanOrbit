@@ -9,13 +9,14 @@ import SwiftUI
 final class AppCompositionRoot {
     let shellViewModel: OrbitShellViewModel
     let onboardingViewModel = OnboardingViewModel(store: UserDefaultsOnboardingStore())
-    let settingsViewModel = SettingsViewModel(store: UserDefaultsLanguageStore())
+    let updates = UpdateNoticeAssembly()
     let recoveryViewModel: RecoveryViewModel
     let smartCleanViewModel: CleanScanViewModel
     let deepCleanViewModel: CleanScanViewModel
     let spaceMapViewModel: SpaceMapViewModel
     let uninstallerViewModel: UninstallerViewModel
     let historyViewModel: CleanupHistoryViewModel
+    let historySaveStatus = HistorySaveStatusViewModel()
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -38,7 +39,8 @@ final class AppCompositionRoot {
         )
         let history = CleanupHistoryUseCase(
             store: FileCleanupHistoryStore(homeDirectory: home),
-            restorer: WorkspaceTrashRestorer(homeDirectory: home)
+            restorer: WorkspaceTrashRestorer(homeDirectory: home),
+            onSaveStateChanged: { [historySaveStatus] failed in await historySaveStatus.update(lastSaveFailed: failed) }
         )
         let spaceMapScanner = APFSSpaceMapScanner(safetyValidator: pathGuard)
         let appInventoryScanner = MacAppInventoryScanner(
@@ -86,6 +88,7 @@ final class AppCompositionRoot {
             scanner: spaceMapScanner,
             safetyValidator: pathGuard,
             trashService: trashService,
+            runningAppsProvider: runningAppsProvider,
             homeDirectory: home,
             history: history,
             onStorageChanged: refreshDiskCallback
@@ -126,17 +129,6 @@ final class AppCompositionRoot {
     }
 }
 
-final class OrbitAppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApplication.shared.setActivationPolicy(.regular)
-        NSApplication.shared.activate(ignoringOtherApps: true)
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
-    }
-}
-
 @main
 struct CleanOrbitApp: App {
     @NSApplicationDelegateAdaptor(OrbitAppDelegate.self) private var appDelegate
@@ -152,8 +144,10 @@ struct CleanOrbitApp: App {
                 deepCleanViewModel: container.deepCleanViewModel,
                 spaceMapViewModel: container.spaceMapViewModel,
                 uninstallerViewModel: container.uninstallerViewModel,
-                historyViewModel: container.historyViewModel
+                historyViewModel: container.historyViewModel,
+                historySaveStatus: container.historySaveStatus
             )
+            .updateNotice(container.updates.noticeViewModel)
         }
         .windowResizability(.contentMinSize)
         .commands {
@@ -171,7 +165,7 @@ struct CleanOrbitApp: App {
         }
 
         Settings {
-            OrbitSettingsView(viewModel: container.settingsViewModel)
+            OrbitSettingsView(viewModel: container.updates.settingsViewModel)
         }
     }
 }

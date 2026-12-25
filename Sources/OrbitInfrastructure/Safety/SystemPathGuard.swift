@@ -12,12 +12,15 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
     }
 
     public func isInsideUserTrash(_ url: URL) -> Bool {
-        Self.normalizePath(url).hasPrefix(homePath + "/.trash/")
+        // No sigue el propio elemento: un enlace que está en la Papelera se borra sin tocar su destino.
+        ItemPath.resolvingContainer(of: url)?.lowercased().hasPrefix(homePath + "/.trash/") ?? false
     }
 
     public func validateDeletion(of url: URL) -> PathValidationResult {
         // Única excepción dentro de Documentos o Escritorio: lo que un proyecto de código puede regenerar.
         if ProjectArtifact.recognize(url, homeDirectory: homeDirectory) != nil { return .allowed(.reviewRequired) }
+
+        if isInsideUserTrash(url) { return .allowed(.reviewRequired) }
 
         let path = Self.normalizePath(url)
         if let reason = hardBlockReason(for: path) {
@@ -25,7 +28,8 @@ public struct SystemPathGuard: PathSafetyValidator, Sendable {
         }
 
         guard let relative = relativeToHome(path) else {
-            if path.hasPrefix("/applications/") && path.hasSuffix(".app") {
+            // Una app entera, nunca otra que lleve dentro.
+            if path.hasPrefix("/applications/") && path.hasSuffix(".app") && !path.contains(".app/") {
                 return .allowed(.reviewRequired)
             }
             return .blocked(reason: String(localized: "Está fuera de tu carpeta personal."))

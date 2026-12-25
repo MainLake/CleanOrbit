@@ -15,14 +15,6 @@ public struct SpaceMapView: View {
         VStack(alignment: .leading, spacing: 16) {
             headerBar
 
-            if let banner = viewModel.statusBanner {
-                Text(banner)
-                    .font(.caption.weight(.medium))
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(OrbitTheme.accentCyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-            }
-
             if viewModel.isLoading {
                 Spacer()
                 HStack {
@@ -43,7 +35,10 @@ public struct SpaceMapView: View {
                 }
                 Spacer()
             } else if let root = viewModel.currentRootNode {
-                if !root.children.isEmpty {
+                if root.children.isEmpty && root.unreadableChildNames.isEmpty {
+                    ContentUnavailableView("Esta carpeta está vacía", systemImage: "folder")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if !root.children.isEmpty {
                     SpaceLensBlocksView(
                         nodes: root.children,
                         totalBytes: root.allocatedBytes,
@@ -57,26 +52,45 @@ public struct SpaceMapView: View {
                         .foregroundStyle(OrbitTheme.reviewAmber)
                 }
 
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(root.children) { child in
-                            SpaceNodeRowView(
-                                node: child,
-                                parentTotalBytes: max(1, root.allocatedBytes),
-                                removal: viewModel.removals[child.url],
-                                onDrillDown: { if child.isDirectory { viewModel.navigate(to: child.url) } },
-                                onMoveToTrash: { nodePendingTrash = child }
-                            )
+                if !root.children.isEmpty {
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(root.children) { child in
+                                SpaceNodeRowView(
+                                    node: child,
+                                    parentTotalBytes: max(1, root.allocatedBytes),
+                                    removal: viewModel.removals[child.url],
+                                    onDrillDown: { if child.isDirectory { viewModel.navigate(to: child.url) } },
+                                    onMoveToTrash: { nodePendingTrash = child }
+                                )
+                            }
                         }
+                        .padding(.bottom, 16)
                     }
-                    .padding(.bottom, 16)
+                    .id(root.url)
                 }
-                .id(root.url)
+            } else if let reason = viewModel.statusBanner {
+                ContentUnavailableView {
+                    Label("Carpeta bloqueada", systemImage: "lock.fill")
+                } description: {
+                    Text(reason)
+                } actions: {
+                    Button("Abrir Ajustes") { OrbitDesktopActions.openFullDiskAccessSettings() }
+                }
             } else {
                 Spacer()
             }
         }
         .padding(24)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if viewModel.currentRootNode != nil {
+                FeedbackBar(
+                    message: viewModel.statusBanner, isWarning: viewModel.bannerIsWarning, isBusy: viewModel.isUndoing,
+                    onUndo: viewModel.canUndo ? { Task { await viewModel.undoLast() } } : nil,
+                    onDismiss: viewModel.dismissBanner
+                )
+            }
+        }
         .navigationTitle("Mapa del disco")
         .onAppear {
             viewModel.loadInitialHome()

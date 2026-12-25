@@ -51,7 +51,7 @@ struct OnboardingView: View {
             point("hand.raised", "No borra nada por su cuenta", "Solo te marca archivos que las apps vuelven a crear.")
             point("arrow.uturn.backward", "Casi todo se puede deshacer", "Los archivos van a la Papelera. Para borrarlos del todo te pide confirmación.")
             point("person.crop.square", "Tus archivos los eliges tú", "Nunca marca fotos, videos ni documentos por ti.")
-            point("wifi.slash", "Funciona sin internet", "No envía ningún dato fuera de tu Mac.")
+            point("wifi.slash", "Funciona sin internet", "No envía ningún dato tuyo. Al abrirse, solo consulta en GitHub si hay una versión nueva.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

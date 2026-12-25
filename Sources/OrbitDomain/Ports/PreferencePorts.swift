@@ -10,3 +10,9 @@ public protocol OnboardingStore: AnyObject {
 public protocol LanguageStore: AnyObject {
     var appLanguages: [String] { get set }
 }
+
+/// Recuerda si el usuario quiere que se le avise de las versiones nuevas. Activado si nunca lo cambió.
+@MainActor
+public protocol UpdateNoticeStore: AnyObject, Sendable {
+    var isUpdateNoticeEnabled: Bool { get set }
+}

@@ -49,6 +49,15 @@ public struct CleanupHistoryEntry: Codable, Identifiable, Sendable, Equatable {
         items.reduce(0) { $0 + $1.allocatedBytes }
     }
 
+    /// Qué se devolvió ya: nada, una parte o todo.
+    public enum RestoreState: Sendable, Equatable { case none, partial, full }
+
+    public var restoreState: RestoreState {
+        let restored = items.filter(\.isRestored).count
+        if restored == 0 { return .none }
+        return restored == items.count ? .full : .partial
+    }
+
     public init(id: UUID = UUID(), date: Date = Date(), title: String, items: [CleanupHistoryItem]) {
         self.id = id
         self.date = date

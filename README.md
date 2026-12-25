@@ -4,11 +4,13 @@
 
 CleanOrbit es un limpiador de almacenamiento para macOS, gratuito y de código abierto. Muestra qué ocupa espacio en el disco, explica para qué sirve cada cosa y ayuda a borrar lo que sobra. Está pensado sobre todo para Macs de 256 o 512 GB. No tiene suscripción ni telemetría, y no deja procesos en segundo plano.
 
+Su única conexión a internet es para avisarte de las versiones nuevas: al abrirse, consulta la lista de versiones en GitHub. No envía ningún dato tuyo, aunque GitHub ve tu dirección IP, como cualquier página que visitas. No descarga ni instala nada, y puedes desactivar la consulta en los Ajustes de CleanOrbit (⌘,).
+
 ## Descargar
 
-La versión 0.1.0 es una alfa: funciona, pero la han probado pocas personas y puede tener fallos. Haz una copia de seguridad antes de usarla y revisa la lista antes de limpiar.
+La versión 1.0.0-beta.1 es una beta: funciona, pero la han probado pocas personas y puede tener fallos. Ten una copia de seguridad y revisa la lista antes de limpiar.
 
-1. Descarga `CleanOrbit-0.1.0.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
+1. Descarga `CleanOrbit-1.0.0-beta.1.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
 2. Ábrelo y arrastra CleanOrbit a Applications.
 3. Abre la app y sigue la bienvenida para dar el Acceso total al disco. Sin ese permiso, macOS oculta algunas carpetas.
 
@@ -22,7 +24,7 @@ Si algo falla, [cuéntalo aquí](https://github.com/MainLake/CleanOrbit/issues/n
 - Limpieza profunda añade navegadores (sin cerrar sesiones), instaladores y archivos olvidados en Descargas, y cachés y proyectos de programación.
 - Recupera espacio usa ese mismo análisis y pregunta por un grupo de archivos en cada paso, del que más ocupa al que menos. Al final compara el espacio libre de antes y de ahora.
 - Mapa del disco enseña cuánto ocupa cada carpeta y permite enviar a la Papelera lo que elijas, de uno en uno.
-- Aplicaciones desinstala apps con sus datos, quita programas de terminal con sus comandos y su arranque automático, y encuentra restos de las apps que ya borraste.
+- Aplicaciones desinstala apps, con sus datos o sin ellos, quita programas de terminal con sus comandos y su arranque automático, y encuentra restos de las apps que ya borraste.
 - Historial guarda cada limpieza en tu Mac y permite devolver los archivos a su sitio mientras sigan en la Papelera.
 
 La primera vez que se abre, una bienvenida de tres pantallas explica cómo funciona y cómo dar el Acceso total al disco. Se puede volver a ver desde el menú Ayuda.

@@ -27,10 +27,6 @@ public struct AppUninstallerView: View {
         VStack(alignment: .leading, spacing: 16) {
             headerSection
 
-            if selectedTab != .terminalTools, let message = viewModel.feedbackMessage {
-                FeedbackNoticeView(message: message, isWarning: viewModel.feedbackIsWarning)
-            }
-
             if selectedTab == .terminalTools, let tools = viewModel.terminalTools {
                 TerminalToolsListView(viewModel: tools)
             } else if viewModel.isLoading {
@@ -54,6 +50,15 @@ public struct AppUninstallerView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if selectedTab != .terminalTools {
+                FeedbackBar(
+                    message: viewModel.feedbackMessage, isWarning: viewModel.feedbackIsWarning, isBusy: viewModel.isUndoing,
+                    onUndo: viewModel.canUndo ? { Task { await viewModel.undoLast() } } : nil,
+                    onDismiss: viewModel.dismissFeedback
+                )
+            }
+        }
         .navigationTitle("Aplicaciones")
         .task {
             if viewModel.apps.isEmpty { await viewModel.refreshInventory() }
@@ -66,14 +71,25 @@ public struct AppUninstallerView: View {
             ),
             presenting: appPendingConfirmation
         ) { app in
-            Button("Enviar \(app.displayName) a la Papelera (\(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes)))", role: .destructive) {
-                Task { await viewModel.uninstallAppCompletely(app) }
+            if app.supportURLs.isEmpty {
+                Button("Enviar \(app.displayName) a la Papelera (\(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)))", role: .destructive) {
+                    Task { await viewModel.uninstall(app, removingData: false) }
+                }
+            } else {
+                Button("Quitar solo la app (\(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)))") {
+                    Task { await viewModel.uninstall(app, removingData: false) }
+                }
+                Button("Quitar la app y sus datos (\(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes)))", role: .destructive) {
+                    Task { await viewModel.uninstall(app, removingData: true) }
+                }
             }
             Button("Cancelar", role: .cancel) {}
         } message: { app in
-            Text(app.supportURLs.isEmpty
-                ? "«\(app.displayName)» irá a la Papelera. Puedes deshacerlo en Historial."
-                : "«\(app.displayName)» y sus datos (\(OrbitCountFormatter.string(app.supportURLs.count, "carpeta", "carpetas"))) irán a la Papelera. Puedes deshacerlo en Historial.")
+            if app.supportURLs.isEmpty {
+                Text("«\(app.displayName)» irá a la Papelera. Puedes deshacerlo en Historial.")
+            } else {
+                Text("«\(app.displayName)» ocupa \(OrbitByteFormatter.string(fromBytes: app.appBundleBytes)) y sus datos ocupan \(OrbitByteFormatter.string(fromBytes: app.supportBytes)).\n\nLos datos pueden incluir documentos, partidas guardadas, proyectos o bases de datos que creaste con ella. Si quitas solo la app, sus datos se quedan en tu Mac.\n\nLo que quites irá a la Papelera. Puedes deshacerlo en Historial mientras no la vacíes.")
+            }
         }
     }
 
@@ -119,6 +135,7 @@ public struct AppUninstallerView: View {
                 ForEach(viewModel.filteredApps) { app in
                     InstalledAppRowView(
                         app: app,
+                        folder: viewModel.distinguishingFolder(of: app),
                         onCloseApp: { Task { await viewModel.closeAppGracefully(app) } },
                         onRequestUninstall: { appPendingConfirmation = app }
                     )

@@ -8,13 +8,19 @@ struct TerminalToolsListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let message = viewModel.feedbackMessage {
-                FeedbackNoticeView(message: message, isWarning: viewModel.feedbackIsWarning)
-            }
             Text("Programas que se instalan con un comando y guardan sus archivos en una carpeta oculta. Los de Homebrew no salen aquí.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             content
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            FeedbackBar(
+                message: viewModel.feedbackMessage, isWarning: viewModel.feedbackIsWarning, isBusy: viewModel.isUndoing,
+                onUndo: viewModel.canUndo ? { Task { await viewModel.undoLast() } } : nil,
+                onDismiss: viewModel.dismissFeedback
+            )
+            .padding(.horizontal, -24)
+            .padding(.bottom, -24)
         }
         .task {
             if !viewModel.hasLoaded { await viewModel.refresh() }

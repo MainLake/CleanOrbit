@@ -34,25 +34,27 @@ struct SpaceNodeRowView: View {
                 Text(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))
                     .font(.system(.callout, design: .rounded, weight: .bold))
 
-                Button { OrbitDesktopActions.revealInFinder(node.url) } label: {
-                    Image(systemName: "folder")
-                }
-                .buttonStyle(.borderless)
-                .help("Ver en Finder")
-                .accessibilityLabel("Ver \(node.displayName) en Finder")
+                HStack(spacing: 0) {
+                    Button { OrbitDesktopActions.revealInFinder(node.url) } label: {
+                        Image(systemName: "folder").iconHitArea()
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Ver en Finder")
+                    .accessibilityLabel("Ver \(node.displayName) en Finder")
 
-                if removal?.isAllowed == true {
-                    Button(role: .destructive, action: onMoveToTrash) { Image(systemName: "trash") }
-                        .buttonStyle(.borderless)
-                        .help("Enviar a la Papelera")
-                        .accessibilityLabel("Enviar \(node.displayName) a la Papelera")
-                }
+                    if removal?.isAllowed == true {
+                        Button(role: .destructive, action: onMoveToTrash) { Image(systemName: "trash").iconHitArea() }
+                            .buttonStyle(.borderless)
+                            .help("Enviar a la Papelera")
+                            .accessibilityLabel("Enviar \(node.displayName) a la Papelera")
+                    }
 
-                if node.isDirectory {
-                    Button(action: onDrillDown) { Image(systemName: "chevron.right") }
-                        .buttonStyle(.borderless)
-                        .help("Abrir esta carpeta")
-                        .accessibilityLabel("Abrir \(node.displayName)")
+                    if node.isDirectory {
+                        Button(action: onDrillDown) { Image(systemName: "chevron.right").iconHitArea() }
+                            .buttonStyle(.borderless)
+                            .help("Abrir esta carpeta")
+                            .accessibilityLabel("Abrir \(node.displayName)")
+                    }
                 }
             }
 

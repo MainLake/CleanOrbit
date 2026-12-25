@@ -9,9 +9,12 @@ public final class UninstallerViewModel {
     public private(set) var apps: [InstalledAppRecord] = []
     public private(set) var orphanedLeftovers: [OrphanedLeftover] = []
     public private(set) var isLoading = false
-    public private(set) var feedbackMessage: String?
+    public internal(set) var feedbackMessage: String?
     /// Indica que la última acción no se completó del todo.
-    public private(set) var feedbackIsWarning = false
+    public internal(set) var feedbackIsWarning = false
+    /// Lo último enviado a la Papelera desde aquí, mientras se pueda deshacer con el aviso a la vista.
+    var lastEntryID: UUID?
+    public internal(set) var isUndoing = false
     public var searchQuery = ""
     public let terminalTools: TerminalToolsViewModel?
 
@@ -19,8 +22,8 @@ public final class UninstallerViewModel {
     private let safetyValidator: any PathSafetyValidator
     private let trashService: any TrashService
     private let runningAppsProvider: any RunningAppsProvider
-    private let history: CleanupHistoryUseCase?
-    private let onStorageChanged: @MainActor () async -> Void
+    let history: CleanupHistoryUseCase?
+    let onStorageChanged: @MainActor () async -> Void
 
     public init(
         inventoryScanner: any AppInventoryScanner,
@@ -50,6 +53,10 @@ public final class UninstallerViewModel {
 
     public var selectedOrphansBytes: Int64 {
         orphanedLeftovers.filter(\.isSelected).reduce(0) { $0 + $1.allocatedBytes }
+    }
+
+    public var selectedOrphansCount: Int {
+        orphanedLeftovers.filter(\.isSelected).count
     }
 
     public func refreshInventory() async {
@@ -84,24 +91,35 @@ public final class UninstallerViewModel {
 
     public func cleanSelectedOrphans() async {
         let chosen = orphanedLeftovers.filter(\.isSelected)
-        let allowedURLs = chosen.map(\.url).filter { safetyValidator.validateAppDataRemoval(of: $0).isAllowed }
-        guard !allowedURLs.isEmpty else { return }
+        guard !chosen.isEmpty else { return }
+        var allowedURLs: [URL] = []
+        var failures: [TrashItemFailure] = []
+        for url in chosen.map(\.url) {
+            switch safetyValidator.validateAppDataRemoval(of: url) {
+            case .allowed: allowedURLs.append(url)
+            case .blocked(let reason): failures.append(TrashItemFailure(url: url, humanReason: reason))
+            }
+        }
 
         let result = await trashService.moveToTrash(urls: allowedURLs)
+        failures += result.failures
         let trashedSet = Set(result.trashedURLs.map { $0.standardizedFileURL.path })
-        let freed = chosen.filter { trashedSet.contains($0.url.standardizedFileURL.path) }.reduce(Int64(0)) { $0 + $1.allocatedBytes }
+        let items = chosen.historyItems(for: result.records)
 
-        await recordOrphans(result.records, from: chosen)
+        let entryID = await history?.record(title: String(localized: "Restos de apps borradas"), items: items)
         orphanedLeftovers.removeAll { trashedSet.contains($0.url.standardizedFileURL.path) }
-        var message = String(localized: "En la Papelera: \(OrbitCountFormatter.string(result.trashedURLs.count, "elemento", "elementos")) (\(OrbitByteFormatter.string(fromBytes: freed))).")
-        if let failure = result.failures.first {
-            message += " " + String(localized: "Sin mover: \(OrbitCountFormatter.string(result.failures.count, "elemento", "elementos")). \(failure.humanReason)")
+        let freed = items.reduce(Int64(0)) { $0 + $1.allocatedBytes }
+        var message = String(localized: "En la Papelera: \(OrbitCountFormatter.string(items.count, "elemento", "elementos")) (\(OrbitByteFormatter.string(fromBytes: freed))).")
+        if let failure = failures.first {
+            message += " " + String(localized: "Sin mover: \(OrbitCountFormatter.string(failures.count, "elemento", "elementos")). \(failure.humanReason)")
         }
-        showFeedback(message, isWarning: !result.failures.isEmpty)
+        showFeedback(message, isWarning: !failures.isEmpty)
+        lastEntryID = entryID
         await onStorageChanged()
     }
 
-    public func uninstallAppCompletely(_ app: InstalledAppRecord) async {
+    /// Con `removingData` en falso solo se mueve la app; sus carpetas de datos no se tocan.
+    public func uninstall(_ app: InstalledAppRecord, removingData: Bool) async {
         guard !app.isSystemOrProtected, !app.isCurrentlyRunning else { return }
         // El inventario puede ser antiguo: se comprueba otra vez justo antes de mover nada.
         guard runningAppsProvider.runningApplicationsByBundleID()[app.bundleIdentifier] == nil else {
@@ -124,46 +142,38 @@ public final class UninstallerViewModel {
             return
         }
 
-        let supportURLs = app.supportURLs.filter { safetyValidator.validateAppDataRemoval(of: $0).isAllowed }
-        let supportResult = await trashService.moveToTrash(urls: supportURLs)
-        let remaining = app.supportURLs.count - supportResult.trashedURLs.count
+        var records = bundleResult.records
+        if removingData {
+            let supportURLs = app.supportURLs.filter { safetyValidator.validateAppDataRemoval(of: $0).isAllowed }
+            if !supportURLs.isEmpty { records += await trashService.moveToTrash(urls: supportURLs).records }
+        }
+        let items = app.historyItems(for: records)
+        let remaining = app.supportURLs.count - (records.count - bundleResult.records.count)
 
-        await recordUninstall(of: app, records: bundleResult.records + supportResult.records)
+        let entryID = await history?.record(title: String(localized: "Desinstalación: \(app.displayName)"), items: items)
         apps.removeAll { $0.id == app.id }
+        let movedBytes = items.reduce(Int64(0)) { $0 + $1.allocatedBytes }
         showFeedback(
-            remaining == 0
-                ? String(localized: "«\(app.displayName)» y sus datos están en la Papelera (\(OrbitByteFormatter.string(fromBytes: app.totalFootprintBytes))). Puedes deshacerlo en Historial.")
-                : String(localized: "«\(app.displayName)» está en la Papelera. Sin mover: \(OrbitCountFormatter.string(remaining, "carpeta", "carpetas"))."),
-            isWarning: remaining > 0
+            uninstallMessage(for: app, removingData: removingData, movedBytes: movedBytes, remaining: remaining),
+            isWarning: removingData && remaining > 0
         )
+        lastEntryID = entryID
+        // La búsqueda que la encontró ya no tiene resultados: se vuelve a la lista completa.
+        if filteredApps.isEmpty { searchQuery = "" }
         await onStorageChanged()
     }
 
-    private func recordOrphans(_ records: [TrashedItemRecord], from chosen: [OrphanedLeftover]) async {
-        let items = records.map { record in
-            let orphan = chosen.first { $0.url == record.originalURL }
-            return CleanupHistoryItem(
-                title: orphan?.suspectedAppName ?? record.originalURL.lastPathComponent,
-                record: record, allocatedBytes: orphan?.allocatedBytes ?? 0
-            )
+    private func uninstallMessage(for app: InstalledAppRecord, removingData: Bool, movedBytes: Int64, remaining: Int) -> String {
+        let size = OrbitByteFormatter.string(fromBytes: movedBytes)
+        if app.supportURLs.isEmpty {
+            return String(localized: "«\(app.displayName)» está en la Papelera (\(size)). Puedes deshacerlo en Historial.")
         }
-        await history?.record(title: String(localized: "Restos de apps borradas"), items: items)
-    }
-
-    private func recordUninstall(of app: InstalledAppRecord, records: [TrashedItemRecord]) async {
-        let items = records.map { record in
-            let isBundle = record.originalURL == app.bundleURL
-            return CleanupHistoryItem(
-                title: isBundle ? app.displayName : String(localized: "Datos de \(app.displayName)"),
-                record: record,
-                allocatedBytes: isBundle ? app.appBundleBytes : app.supportSizes[record.originalURL] ?? 0
-            )
+        if !removingData {
+            return String(localized: "«\(app.displayName)» está en la Papelera (\(size)). Sus datos siguen en tu Mac. Puedes deshacerlo en Historial.")
         }
-        await history?.record(title: String(localized: "Desinstalación: \(app.displayName)"), items: items)
-    }
-
-    private func showFeedback(_ message: String?, isWarning: Bool = false) {
-        feedbackMessage = message
-        feedbackIsWarning = isWarning
+        if remaining > 0 {
+            return String(localized: "«\(app.displayName)» está en la Papelera. Sin mover: \(OrbitCountFormatter.string(remaining, "carpeta", "carpetas")).")
+        }
+        return String(localized: "«\(app.displayName)» y sus datos están en la Papelera (\(size)). Puedes deshacerlo en Historial.")
     }
 }

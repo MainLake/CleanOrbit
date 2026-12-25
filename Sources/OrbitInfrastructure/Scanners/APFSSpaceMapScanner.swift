@@ -34,7 +34,7 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
         guard fm.fileExists(atPath: rootURL.path, isDirectory: &isDirObj) else { return nil }
 
         let name = rootURL.lastPathComponent.isEmpty ? rootURL.path : rootURL.lastPathComponent
-        let rootSafety = safetyValidator.classify(url: rootURL)
+        let rootSafety = safetyLevel(of: rootURL)
 
         guard isDirObj.boolValue else {
             let footprint = APFSFileScanner.measureFootprint(at: rootURL)
@@ -64,6 +64,13 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
         return makeNode(root, url: rootURL)
     }
 
+    /// Una caché solo es «Seguro» si se sabe que la app la vuelve a crear, igual que en Limpieza rápida.
+    private func safetyLevel(of url: URL) -> SafetyLevel {
+        let level = safetyValidator.classify(url: url)
+        guard level == .safeAuto, url.path.contains("/Library/Caches/") else { return level }
+        return RegenerableCacheDetector.isRegenerable(url) ? .safeAuto : .reviewRequired
+    }
+
     private func makeNode(_ measured: MeasuredNode, url: URL) -> SpaceNode {
         SpaceNode(
             name: measured.name,
@@ -71,7 +78,7 @@ public struct APFSSpaceMapScanner: SpaceMapScanner, Sendable {
             url: url,
             allocatedBytes: measured.bytes,
             isDirectory: measured.isDirectory,
-            safetyLevel: safetyValidator.classify(url: url),
+            safetyLevel: safetyLevel(of: url),
             children: measured.children.map { child in
                 makeNode(child, url: url.appendingPathComponent(child.name, isDirectory: child.isDirectory))
             },

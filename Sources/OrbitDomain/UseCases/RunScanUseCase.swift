@@ -139,6 +139,6 @@ public struct RunScanUseCase: Sendable {
                 unique.append(item)
             }
         }
-        return unique
+        return CleanupItem.withoutDoubleCounting(unique)
     }
 }

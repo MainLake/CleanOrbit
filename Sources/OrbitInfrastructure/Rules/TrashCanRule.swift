@@ -18,6 +18,8 @@ public struct TrashCanRule: ScannerRule, Sendable {
 
         for entryURL in entries {
             if Task.isCancelled { break }
+            // Antes de medir: si lo sustituyen mientras tanto, el número ya no coincidirá y no se borrará.
+            let fileNumber = WorkspaceTrashRestorer.fileNumber(atPath: entryURL.path)
             let footprint = APFSFileScanner.measureFootprint(at: entryURL)
             guard footprint.allocatedBytes >= context.minimumReportableBytes else { continue }
 
@@ -31,7 +33,8 @@ public struct TrashCanRule: ScannerRule, Sendable {
                     allocatedBytes: footprint.allocatedBytes,
                     fileCount: footprint.fileCount,
                     category: category,
-                    safetyLevel: .reviewRequired
+                    safetyLevel: .reviewRequired,
+                    trashedFileNumber: fileNumber
                 )
             )
         }

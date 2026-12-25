@@ -4,15 +4,19 @@ import SwiftUI
 /// Fila individual de aplicación instalada con su icono real de macOS y desglose de residuos ocultos.
 public struct InstalledAppRowView: View {
     private let app: InstalledAppRecord
+    /// Dónde está, si hay otra app con el mismo nombre.
+    private let folder: String?
     private let onCloseApp: () -> Void
     private let onRequestUninstall: () -> Void
 
     public init(
         app: InstalledAppRecord,
+        folder: String? = nil,
         onCloseApp: @escaping () -> Void,
         onRequestUninstall: @escaping () -> Void
     ) {
         self.app = app
+        self.folder = folder
         self.onCloseApp = onCloseApp
         self.onRequestUninstall = onRequestUninstall
     }
@@ -48,6 +52,13 @@ public struct InstalledAppRowView: View {
                 Text(breakdown)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let folder {
+                    Label { Text(verbatim: folder) } icon: { Image(systemName: "folder") }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
 
             Spacer()

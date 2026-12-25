@@ -30,7 +30,7 @@ struct CleanupHistoryEntryView: View {
                 Text(OrbitByteFormatter.string(fromBytes: entry.totalBytes))
                     .font(.system(.callout, design: .rounded, weight: .semibold))
                 if restorableIDs.isEmpty {
-                    Text(entry.items.allSatisfy(\.isRestored) ? "Devuelto" : "Ya no se puede deshacer")
+                    Text(finalState)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -43,6 +43,14 @@ struct CleanupHistoryEntryView: View {
         }
         .padding(14)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var finalState: LocalizedStringKey {
+        switch entry.restoreState {
+        case .full: return "Devuelto"
+        case .partial: return "Devuelto en parte"
+        case .none: return "Ya no se puede deshacer"
+        }
     }
 
     private func itemRow(_ item: CleanupHistoryItem) -> some View {

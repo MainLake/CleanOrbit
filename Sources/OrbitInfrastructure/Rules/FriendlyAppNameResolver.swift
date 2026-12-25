@@ -41,27 +41,57 @@ public enum FriendlyAppNameResolver {
         "zoom.us": "us.zoom.xos"
     ]
 
-    public static func friendlyName(forFolderName rawName: String) -> (name: String, bundleID: String?) {
+    /// Marcas cuya escritura no se puede deducir de un identificador en minúsculas.
+    private static let brandSpellings: [String: String] = [
+        "openai": "OpenAI",
+        "github": "GitHub",
+        "gitlab": "GitLab",
+        "jetbrains": "JetBrains",
+        "whatsapp": "WhatsApp"
+    ]
+
+    /// Orden de preferencia: tabla fija, app instalada y, si no hay ninguna, el segmento con más sentido.
+    /// Si encuentra la app, `bundleID` es el de esa app. Puede leer el disco: no debe llamarse desde el `MainActor`.
+    public static func friendlyName(
+        forFolderName rawName: String,
+        installedApps: InstalledAppLookup = .system
+    ) -> (name: String, bundleID: String?) {
         if let bundleID = bundleIDsByFolderName[rawName.lowercased()], let known = knownIdentifiers[bundleID] {
             return (known, bundleID)
         }
         if let known = knownIdentifiers[rawName] {
             return (known, rawName)
         }
-
-        // Si parece un bundle identifier (ej. com.fabricante.MiAplicacion)
-        let parts = rawName.split(separator: ".").map(String.init)
-        if parts.count >= 3,
-           ["com", "org", "io", "net", "app", "dev", "me", "co", "us"].contains(parts[0].lowercased()) {
-            let lastSegment = parts.last ?? rawName
-            let cleaned = humanizeCamelCase(lastSegment)
-            if parts[1].lowercased() == "apple" {
-                return ("macOS (\(cleaned))", rawName)
-            }
-            return (cleaned, rawName)
+        guard let identifier = AppIdentifier(rawName) else {
+            return (plainFolderName(rawName), nil)
         }
 
-        return (humanizeCamelCase(rawName), nil)
+        for (removedSegments, candidate) in identifier.candidates.enumerated() {
+            if let known = knownIdentifiers[candidate] {
+                return (known, candidate)
+            }
+            // Al quitar segmentos no se pregunta por «com.fabricante»: podría ser otra app de la misma empresa.
+            let isSpecificEnough = removedSegments == 0 || identifier.segments.count - removedSegments >= 3
+            if isSpecificEnough, let app = installedApps.find(candidate) {
+                let isSystemProcess = identifier.isFromApple && AppleServiceNames.isTechnical(app.name)
+                return (isSystemProcess ? "macOS" : app.name, app.bundleID)
+            }
+        }
+
+        let segment = identifier.meaningfulSegment
+        if identifier.isFromApple {
+            if let service = AppleServiceNames.name(forSegment: segment) { return (service, rawName) }
+            let isTechnical = AppleServiceNames.isTechnical(segment)
+            return (isTechnical ? "macOS" : "macOS (\(humanizeCamelCase(segment)))", rawName)
+        }
+        return (brandSpellings[segment.lowercased()] ?? humanizeCamelCase(segment), rawName)
+    }
+
+    /// Una carpeta sin forma de identificador se deja como la escribió su autor: «GitHub Desktop»,
+    /// «qBittorrent» o «ms-playwright». Solo se pone la mayúscula inicial a un nombre sencillo en minúsculas.
+    private static func plainFolderName(_ rawName: String) -> String {
+        let isWrittenOnPurpose = rawName.contains { $0 == " " || $0 == "-" || $0 == "_" || $0.isUppercase }
+        return isWrittenOnPurpose ? rawName : rawName.prefix(1).uppercased() + rawName.dropFirst()
     }
 
     private static func humanizeCamelCase(_ text: String) -> String {

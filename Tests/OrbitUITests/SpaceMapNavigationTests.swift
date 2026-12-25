@@ -11,7 +11,14 @@ private struct PermissiveValidator: PathSafetyValidator {
 
 private struct AcceptingTrash: TrashService {
     func moveToTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(trashedURLs: urls, failures: []) }
-    func permanentlyDeleteFromTrash(urls: [URL]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+    func permanentlyDeleteFromTrash(_ targets: [TrashDeletionTarget]) async -> TrashBatchResult { TrashBatchResult(records: [], failures: []) }
+}
+
+private struct OpenApp: RunningAppsProvider {
+    let name: String
+    func runningApplicationsByBundleID() -> [String: String] { [:] }
+    func terminateGracefully(bundleIdentifier: String) async -> Bool { true }
+    func runningAppName(using url: URL) -> String? { url.lastPathComponent == "A" ? name : nil }
 }
 
 private actor CountingScanner: SpaceMapScanner {
@@ -42,9 +49,10 @@ private actor CountingScanner: SpaceMapScanner {
 struct SpaceMapNavigationTests {
     private let scanner = CountingScanner()
 
-    private func openHome() async throws -> SpaceMapViewModel {
+    private func openHome(apps: (any RunningAppsProvider)? = nil) async throws -> SpaceMapViewModel {
         let viewModel = SpaceMapViewModel(
             scanner: scanner, safetyValidator: PermissiveValidator(), trashService: AcceptingTrash(),
+            runningAppsProvider: apps,
             homeDirectory: URL(fileURLWithPath: "/casa", isDirectory: true)
         )
         viewModel.loadInitialHome()
@@ -86,6 +94,18 @@ struct SpaceMapNavigationTests {
         #expect(viewModel.currentRootNode?.allocatedBytes == 50)
         #expect(viewModel.currentRootNode?.children.map(\.name) == ["B", "A"])
         #expect(await scanner.measuredPaths == ["/casa"])
+    }
+
+    @Test("No quita una app abierta ni sus cachés: avisa de que hay que cerrarla")
+    func keepsWhatAnOpenAppUses() async throws {
+        let viewModel = try await openHome(apps: OpenApp(name: "Chrome"))
+        let folders = try #require(viewModel.currentRootNode?.children)
+        await viewModel.moveNodeToTrash(folders[0])
+        #expect(viewModel.currentRootNode?.children.map(\.name) == ["A", "B"])
+        #expect(viewModel.statusBanner?.contains("Chrome") == true)
+
+        await viewModel.moveNodeToTrash(folders[1])
+        #expect(viewModel.currentRootNode?.children.map(\.name) == ["A"])
     }
 
     @Test("Medir una carpeta pendiente corrige el total de la que la contiene")
