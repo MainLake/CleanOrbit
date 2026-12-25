@@ -18,8 +18,12 @@ public struct CheckForUpdateUseCase: Sendable {
 
         return releases
             .filter { !$0.isDraft }
-            .compactMap { release in
-                AppVersion(release.tag).map { AvailableUpdate(version: $0, pageURL: release.pageURL) }
+            .compactMap { release -> AvailableUpdate? in
+                guard let version = AppVersion(release.tag) else { return nil }
+                // Las de prueba solo se ofrecen a quien ya usa una de prueba.
+                let isForTesting = release.isPreRelease || version.isPreRelease
+                if isForTesting && !installedVersion.isPreRelease { return nil }
+                return AvailableUpdate(version: version, pageURL: release.pageURL)
             }
             .filter { $0.version > installedVersion }
             .max { $0.version < $1.version }

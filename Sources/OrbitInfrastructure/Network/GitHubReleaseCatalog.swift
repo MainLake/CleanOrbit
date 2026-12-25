@@ -9,6 +9,7 @@ public struct GitHubReleaseCatalog: ReleaseCatalog {
         let tag_name: String
         let html_url: URL
         let draft: Bool
+        let prerelease: Bool
     }
 
     private static let timeout: TimeInterval = 10
@@ -28,7 +29,7 @@ public struct GitHubReleaseCatalog: ReleaseCatalog {
     }
 
     public func fetchReleases() async throws -> [AppRelease] {
-        // `/releases/latest` no incluye las preliminares.
+        // `/releases/latest` no incluye las de prueba, que sí se ofrecen a quien usa una.
         guard let url = URL(string: "https://api.github.com/repos/MainLake/CleanOrbit/releases") else {
             throw URLError(.badURL)
         }
@@ -43,7 +44,9 @@ public struct GitHubReleaseCatalog: ReleaseCatalog {
 
         return try JSONDecoder().decode([Payload].self, from: data)
             .filter { Self.isProjectPage($0.html_url) }
-            .map { AppRelease(tag: $0.tag_name, pageURL: $0.html_url, isDraft: $0.draft) }
+            .map {
+                AppRelease(tag: $0.tag_name, pageURL: $0.html_url, isDraft: $0.draft, isPreRelease: $0.prerelease)
+            }
     }
 
     /// Nada se guarda en el disco ni se reutiliza entre consultas.

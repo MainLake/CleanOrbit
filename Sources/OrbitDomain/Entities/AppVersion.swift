@@ -10,6 +10,8 @@ public struct AppVersion: Hashable, Comparable, Sendable, CustomStringConvertibl
     /// Sin el prefijo `v` ni los metadatos de compilación.
     public let description: String
 
+    public var isPreRelease: Bool { !preRelease.isEmpty }
+
     /// `nil` si la etiqueta no es una versión.
     public init?(_ tag: String) {
         let unprefixed = tag.hasPrefix("v") ? tag.dropFirst() : tag[...]

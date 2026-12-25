@@ -5,11 +5,14 @@ public struct AppRelease: Equatable, Sendable {
     public let tag: String
     public let pageURL: URL
     public let isDraft: Bool
+    /// Marcada como versión de prueba en la página del proyecto.
+    public let isPreRelease: Bool
 
-    public init(tag: String, pageURL: URL, isDraft: Bool) {
+    public init(tag: String, pageURL: URL, isDraft: Bool, isPreRelease: Bool = false) {
         self.tag = tag
         self.pageURL = pageURL
         self.isDraft = isDraft
+        self.isPreRelease = isPreRelease
     }
 }
 

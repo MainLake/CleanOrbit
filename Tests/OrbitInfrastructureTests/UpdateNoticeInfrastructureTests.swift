@@ -32,6 +32,7 @@ struct UpdateNoticeInfrastructureTests {
         let releases = try await catalog(Self.sample).fetchReleases()
         #expect(releases.map(\.tag) == ["v0.2.0", "v0.1.0-alpha.1"])
         #expect(releases.map(\.isDraft) == [true, false])
+        #expect(releases.map(\.isPreRelease) == [false, true])
         #expect(releases.last?.pageURL.absoluteString == "https://github.com/MainLake/CleanOrbit/releases/tag/v0.1.0-alpha.1")
     }
 

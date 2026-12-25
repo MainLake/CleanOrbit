@@ -23,20 +23,20 @@ private final class MemoryStore: UpdateNoticeStore {
 @MainActor
 @Suite("OrbitDomain — Buscar una versión nueva")
 struct CheckForUpdateTests {
-    private func release(_ tag: String, isDraft: Bool = false) -> AppRelease {
-        AppRelease(tag: tag, pageURL: URL(fileURLWithPath: "/\(tag)"), isDraft: isDraft)
+    private func release(_ tag: String, isDraft: Bool = false, isPreRelease: Bool = false) -> AppRelease {
+        AppRelease(tag: tag, pageURL: URL(fileURLWithPath: "/\(tag)"), isDraft: isDraft, isPreRelease: isPreRelease)
     }
 
     private func check(_ catalog: FakeCatalog, installed: String? = "0.1.0", isEnabled: Bool = true) async -> AvailableUpdate? {
         await CheckForUpdateUseCase(catalog: catalog, store: MemoryStore(isEnabled), installedVersion: installed).execute()
     }
 
-    @Test("Elige la más nueva aunque no sea la primera, con las preliminares incluidas")
+    @Test("Elige la más nueva aunque no sea la primera")
     func findsNewest() async {
-        let catalog = FakeCatalog(.success([release("v0.1.1"), release("v0.2.0-beta.1"), release("nightly"), release("v0.1.0")]))
+        let catalog = FakeCatalog(.success([release("v0.1.1"), release("v0.2.0"), release("nightly"), release("v0.1.0")]))
         let update = await check(catalog)
-        #expect(update?.version == AppVersion("0.2.0-beta.1"))
-        #expect(update?.pageURL == release("v0.2.0-beta.1").pageURL)
+        #expect(update?.version == AppVersion("0.2.0"))
+        #expect(update?.pageURL == release("v0.2.0").pageURL)
         #expect(await catalog.requests == 1)
     }
 
@@ -44,6 +44,16 @@ struct CheckForUpdateTests {
     func nothingNewer() async {
         #expect(await check(FakeCatalog(.success([release("v0.1.0"), release("v0.1.0-alpha.1")]))) == nil)
         #expect(await check(FakeCatalog(.success([]))) == nil)
+    }
+
+    @Test("Una versión de prueba solo se ofrece a quien ya usa una de prueba")
+    func preReleases() async {
+        let catalog = FakeCatalog(.success([
+            release("v1.1.0-beta.2"), release("v1.2.0", isPreRelease: true), release("v1.0.1")
+        ]))
+        #expect(await check(catalog, installed: "1.0.0")?.version == AppVersion("1.0.1"))
+        #expect(await check(catalog, installed: "1.1.0-beta.1")?.version == AppVersion("1.2.0"))
+        #expect(await check(FakeCatalog(.success([release("v1.1.0-beta.1")])), installed: "1.0.0") == nil)
     }
 
     @Test("Ignora los borradores")
