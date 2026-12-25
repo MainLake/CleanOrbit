@@ -6,6 +6,7 @@ public struct CleanupCategorySectionView: View {
     private let category: CleanupCategory
     private let items: [CleanupItem]
     private let totalBytes: Int64
+    private let closingItemID: UUID?
     private let onToggleItem: (UUID) -> Void
     private let onCloseRunningApp: (UUID) -> Void
     private let onSetAllInCategory: (Bool) -> Void
@@ -16,6 +17,7 @@ public struct CleanupCategorySectionView: View {
         category: CleanupCategory,
         items: [CleanupItem],
         totalBytes: Int64,
+        closingItemID: UUID? = nil,
         onToggleItem: @escaping (UUID) -> Void,
         onCloseRunningApp: @escaping (UUID) -> Void,
         onSetAllInCategory: @escaping (Bool) -> Void
@@ -23,6 +25,7 @@ public struct CleanupCategorySectionView: View {
         self.category = category
         self.items = items
         self.totalBytes = totalBytes
+        self.closingItemID = closingItemID
         self.onToggleItem = onToggleItem
         self.onCloseRunningApp = onCloseRunningApp
         self.onSetAllInCategory = onSetAllInCategory
@@ -38,7 +41,8 @@ public struct CleanupCategorySectionView: View {
     }
 
     private var selectionSymbol: String {
-        if areAllSelectableChecked { return "checkmark.circle.fill" }
+        // Con algo sin marcar, aunque sea de una app abierta, no se da la categoría por completa.
+        if items.allSatisfy(\.isSelected) { return "checkmark.circle.fill" }
         return selectedBytesInCategory > 0 ? "minus.circle.fill" : "circle"
     }
 
@@ -60,6 +64,7 @@ public struct CleanupCategorySectionView: View {
                     ForEach(items) { item in
                         CleanupItemRowView(
                             item: item,
+                            isClosingApp: closingItemID == item.id,
                             onToggle: { onToggleItem(item.id) },
                             onCloseRunningApp: { onCloseRunningApp(item.id) }
                         )
@@ -69,6 +74,7 @@ public struct CleanupCategorySectionView: View {
             }
         }
         .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
@@ -76,13 +82,14 @@ public struct CleanupCategorySectionView: View {
     }
 
     private var headerRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             Button {
                 onSetAllInCategory(!areAllSelectableChecked)
             } label: {
                 Image(systemName: selectionSymbol)
                     .font(.title3)
                     .foregroundStyle(selectedBytesInCategory > 0 ? OrbitTheme.accentCyan : .secondary)
+                    .iconHitArea()
             }
             .buttonStyle(.plain)
             .help("Marcar o desmarcar esta categoría")
@@ -93,6 +100,7 @@ public struct CleanupCategorySectionView: View {
                 .frame(width: 36, height: 36)
                 .background(OrbitTheme.orbitGradient.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
                 .foregroundStyle(OrbitTheme.accentCyan)
+                .padding(.trailing, 4)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
@@ -117,11 +125,11 @@ public struct CleanupCategorySectionView: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                 if selectedBytesInCategory > 0 {
                     Text("\(OrbitByteFormatter.string(fromBytes: selectedBytesInCategory)) marcados")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(OrbitTheme.safeGreen)
                 } else {
                     Text("Nada marcado")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -130,6 +138,7 @@ public struct CleanupCategorySectionView: View {
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .iconHitArea()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isExpanded ? "Ocultar detalle de \(category.humanTitle)" : "Ver detalle de \(category.humanTitle)")

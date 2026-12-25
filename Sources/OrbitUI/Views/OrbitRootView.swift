@@ -102,7 +102,7 @@ public struct OrbitRootView: View {
             Button {
                 shellViewModel.isPermissionBannerDismissed = true
             } label: {
-                Image(systemName: "xmark").font(.caption)
+                Image(systemName: "xmark").font(.caption).iconHitArea()
             }
             .buttonStyle(.plain)
             .help("Ocultar este aviso")

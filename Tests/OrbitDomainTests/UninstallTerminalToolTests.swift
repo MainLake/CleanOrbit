@@ -37,7 +37,9 @@ private struct Trash: TrashService {
     func moveToTrash(urls: [URL]) async -> TrashBatchResult {
         for url in urls where url.lastPathComponent != failing { await events.add(url.lastPathComponent) }
         return TrashBatchResult(
-            trashedURLs: urls.filter { $0.lastPathComponent != failing },
+            records: urls.filter { $0.lastPathComponent != failing }.map {
+                TrashedItemRecord(originalURL: $0, trashedURL: URL(fileURLWithPath: "/t/" + $0.lastPathComponent))
+            },
             failures: urls.filter { $0.lastPathComponent == failing }.map { TrashItemFailure(url: $0, humanReason: "Sin permiso") }
         )
     }
@@ -51,7 +53,7 @@ private struct Store: CleanupHistoryStore {
 
 private struct Restorer: TrashRestorer {
     func itemsStillInTrash(_ items: [CleanupHistoryItem]) async -> Set<UUID> { [] }
-    func restore(_ items: [CleanupHistoryItem]) async -> RestoreBatchResult { RestoreBatchResult(restored: [], failures: []) }
+    func restore(_ items: [CleanupHistoryItem]) async -> RestoreBatchResult { RestoreBatchResult(restored: items, failures: []) }
 }
 
 @Suite("OrbitDomain — Desinstalar un programa de terminal")
@@ -67,12 +69,18 @@ struct UninstallTerminalToolTests {
     private func run(
         found: Bool = true, running: Bool = false, stops: Bool = true, failing: String? = nil, removal: ManualRemoval = .toolData
     ) async -> UninstallTerminalToolUseCase.Outcome {
-        await UninstallTerminalToolUseCase(
+        await useCase(found: found, running: running, stops: stops, failing: failing, removal: removal).execute(folder: tool.folderURL)
+    }
+
+    private func useCase(
+        found: Bool = true, running: Bool = false, stops: Bool = true, failing: String? = nil, removal: ManualRemoval = .toolData
+    ) -> UninstallTerminalToolUseCase {
+        UninstallTerminalToolUseCase(
             scanner: ToolScanner(tool: found ? tool : nil, running: running),
             agentController: AgentController(events: events, stops: stops),
             safetyValidator: Validator(removal: removal), trashService: Trash(events: events, failing: failing),
             history: history, retryDelay: .zero
-        ).execute(folder: tool.folderURL)
+        )
     }
 
     @Test("Lo detiene, mueve primero la carpeta y lo registra junto")
@@ -112,5 +120,14 @@ struct UninstallTerminalToolTests {
         guard case .failed = await run(found: false) else { Issue.record("Debía fallar"); return }
         #expect(await run(removal: .blocked(reason: "Claves")) == .failed(reason: "Claves"))
         #expect(await events.log.isEmpty)
+    }
+
+    @Test("Deshacer devuelve la carpeta y sus enlaces, y solo una vez")
+    func undoRestoresEverything() async {
+        #expect(await run() == .uninstalled(tool, pendingURLs: []))
+        let entry = await history.entries().first
+        let result = await useCase().undo(tool)
+        #expect(result.restored.count == entry?.items.count)
+        #expect(await useCase().undo(tool).restored.isEmpty)
     }
 }

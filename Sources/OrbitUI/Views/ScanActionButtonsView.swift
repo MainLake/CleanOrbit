@@ -1,46 +1,26 @@
-import OrbitDomain
 import SwiftUI
 
-/// Botones principales: analizar, detener y limpiar.
+/// Botón de la cabecera: analizar o detener.
 struct ScanActionButtonsView: View {
     let viewModel: CleanScanViewModel
 
     var body: some View {
-        if viewModel.isScanning {
-            Button(role: .cancel) {
-                viewModel.cancelScan()
-            } label: {
-                Label("Detener análisis", systemImage: "xmark.circle")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        } else {
-            Button {
-                viewModel.startScan()
-            } label: {
-                Label(viewModel.report == nil ? "Analizar mi Mac" : "Analizar de nuevo", systemImage: "sparkles")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(OrbitTheme.accentIndigo)
-            .controlSize(.large)
-            .disabled(viewModel.isCleaning)
-
-            if let report = viewModel.report, report.selectedBytes > 0 {
-                Button {
-                    Task { await viewModel.requestCleanup() }
-                } label: {
-                    Label(
-                        viewModel.isDryRunEnabled
-                            ? "Simular \(OrbitByteFormatter.string(fromBytes: report.selectedBytes))"
-                            : "Limpiar \(OrbitByteFormatter.string(fromBytes: report.selectedBytes))",
-                        systemImage: viewModel.isDryRunEnabled ? "eye" : "trash"
-                    )
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(OrbitTheme.cleanAction)
-                .controlSize(.large)
-                .disabled(viewModel.isCleaning)
+        Group {
+            if viewModel.isScanning {
+                Button("Detener análisis", systemImage: "xmark.circle", role: .cancel) { viewModel.cancelScan() }
+                    .buttonStyle(.bordered)
+            } else if viewModel.report == nil {
+                Button("Analizar mi Mac", systemImage: "sparkles") { viewModel.startScan() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(OrbitTheme.accentIndigo)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                // Con resultados a la vista, lo principal es limpiar.
+                Button("Analizar de nuevo", systemImage: "arrow.clockwise") { viewModel.startScan() }
+                    .buttonStyle(.bordered)
             }
         }
+        .controlSize(.large)
+        .disabled(viewModel.isCleaning)
     }
 }

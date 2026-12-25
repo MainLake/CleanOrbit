@@ -35,6 +35,8 @@ public struct OrbitSettingsView: View {
             } footer: {
                 Text("Al abrirse, CleanOrbit consulta la lista de versiones en GitHub y no envía ningún dato tuyo.")
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)

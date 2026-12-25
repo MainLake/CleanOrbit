@@ -21,17 +21,11 @@ struct RecoverySummaryView: View {
                 let unreadableAreas = viewModel.scan.report?.unreadableAreas ?? []
                 if !unreadableAreas.isEmpty { UnreadableAreasNoticeView(areas: unreadableAreas) }
                 remainingSection
-
-                HStack(spacing: 12) {
-                    if !viewModel.steps.isEmpty { Button("Atrás") { viewModel.goBack() } }
-                    Button("Analizar de nuevo") { Task { await viewModel.start() } }
-                }
-                .controlSize(.large)
-                .disabled(viewModel.isBusy)
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .task { await viewModel.refreshTotals() }
         .confirmationDialog("¿Borrar para siempre lo que limpiaste?", isPresented: $viewModel.isConfirmingPurge) {
             Button("Borrar para siempre", role: .destructive) { Task { await viewModel.purgePendingTrash() } }
@@ -42,13 +36,29 @@ struct RecoverySummaryView: View {
         }
     }
 
+    /// Fija abajo, como en los demás pasos: con la lista larga quedaba fuera de la ventana.
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            if !viewModel.steps.isEmpty { Button("Atrás") { viewModel.goBack() } }
+            // A la izquierda: un doble clic en «Ver resultado» no debe reiniciar la guía.
+            Button("Analizar de nuevo") { Task { await viewModel.start() } }
+            Spacer()
+        }
+        .controlSize(.large)
+        .disabled(viewModel.isBusy)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
     @ViewBuilder
     private var beforeAndAfter: some View {
         if let before = viewModel.freeBytesBefore, let now = viewModel.freeBytesNow {
             HStack(spacing: 24) {
                 figure("Tenías libres", before, .secondary)
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                figure("Tienes libres", now, OrbitTheme.safeGreen)
+                figure("Tienes libres", now, now >= before ? OrbitTheme.safeGreen : .primary)
                 if !viewModel.pendingTrash.isEmpty {
                     Image(systemName: "arrow.right").foregroundStyle(.secondary)
                     figure("Al vaciar la Papelera", now + viewModel.pendingTrashBytes, OrbitTheme.accentCyan)

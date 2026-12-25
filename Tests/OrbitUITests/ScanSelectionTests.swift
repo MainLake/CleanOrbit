@@ -11,8 +11,9 @@ private struct AllowAll: PathSafetyValidator {
 
 private struct Spotify: RunningAppsProvider {
     var isOpen = true
+    var closes = true
     func runningApplicationsByBundleID() -> [String: String] { isOpen ? ["com.spotify.client": "Spotify"] : [:] }
-    func terminateGracefully(bundleIdentifier: String) async -> Bool { true }
+    func terminateGracefully(bundleIdentifier: String) async -> Bool { closes }
 }
 
 /// Se queda a medias hasta que la prueba lo deja seguir.
@@ -45,8 +46,8 @@ private struct SpotifyRule: ScannerRule {
 @MainActor
 @Suite("OrbitUI — Qué queda marcado")
 struct ScanSelectionTests {
-    private func scanned(trash: any TrashService = PausedTrash(), isOpen: Bool = true) async throws -> CleanScanViewModel {
-        let apps = Spotify(isOpen: isOpen)
+    private func scanned(trash: any TrashService = PausedTrash(), isOpen: Bool = true, closes: Bool = true) async throws -> CleanScanViewModel {
+        let apps = Spotify(isOpen: isOpen, closes: closes)
         let viewModel = CleanScanViewModel(
             mode: .smartClean,
             runScanUseCase: RunScanUseCase(
@@ -97,5 +98,38 @@ struct ScanSelectionTests {
         await cleaning.value
         #expect(viewModel.report?.items.map(\.title).sorted() == ["Otra", "PersistentCache"])
         #expect(marked(viewModel) == ["PersistentCache"])
+    }
+
+    @Test("Lo de una app abierta no se puede marcar: no se limpiaría y el total mentiría")
+    func openAppItemsStayUnselected() async throws {
+        let viewModel = try await scanned()
+        let item = try #require(viewModel.report?.items.first)
+        #expect(!item.canToggleSelection)
+        viewModel.toggleItem(item.id)
+        #expect(viewModel.report?.selectedBytes == 0)
+
+        await viewModel.closeRunningAppAndSelect(item.id)
+        viewModel.toggleItem(item.id)
+        #expect(!marked(viewModel).contains(item.title))
+        viewModel.toggleItem(item.id)
+        #expect(marked(viewModel).contains(item.title))
+    }
+
+    @Test("Si la app no se cierra, se explica y no se marca nada")
+    func explainsAppThatStaysOpen() async throws {
+        let viewModel = try await scanned(closes: false)
+        let item = try #require(viewModel.report?.items.first)
+        await viewModel.closeRunningAppAndSelect(item.id)
+        #expect(marked(viewModel).isEmpty)
+        #expect(viewModel.undoIsWarning)
+        #expect(viewModel.undoMessage?.contains("Spotify") == true)
+        #expect(viewModel.closingItemID == nil)
+    }
+
+    @Test("Lo que no se pudo limpiar se nombra igual que en la lista")
+    func failuresUseListNames() async throws {
+        let viewModel = try await scanned()
+        #expect(viewModel.displayName(of: URL(fileURLWithPath: "/t/Cache")) == "Cache")
+        #expect(viewModel.displayName(of: URL(fileURLWithPath: "/otra/com.foo")) == "com.foo")
     }
 }

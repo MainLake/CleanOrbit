@@ -13,14 +13,20 @@ struct OrphanedLeftoversListView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if viewModel.selectedOrphansBytes > 0 {
+                // Siempre presente: si apareciera al marcar, la lista bajaría bajo el cursor.
+                if !viewModel.orphanedLeftovers.isEmpty {
                     Button {
                         isConfirming = true
                     } label: {
-                        Label("Enviar a la Papelera (\(OrbitByteFormatter.string(fromBytes: viewModel.selectedOrphansBytes)))", systemImage: "trash")
+                        if viewModel.selectedOrphansCount == 0 {
+                            Text("Nada marcado")
+                        } else {
+                            Label("Enviar a la Papelera (\(OrbitByteFormatter.string(fromBytes: viewModel.selectedOrphansBytes)))", systemImage: "trash")
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(OrbitTheme.cleanAction)
+                    .disabled(viewModel.selectedOrphansCount == 0)
                 }
             }
 
@@ -37,6 +43,7 @@ struct OrphanedLeftoversListView: View {
                                 Button { viewModel.toggleOrphan(orphan.id) } label: {
                                     Image(systemName: orphan.isSelected ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(orphan.isSelected ? OrbitTheme.accentCyan : .secondary)
+                                        .iconHitArea()
                                 }
                                 .buttonStyle(.plain)
                                 .selectionAccessibility(String(localized: "Restos de \(orphan.suspectedAppName)"), isSelected: orphan.isSelected)
@@ -51,9 +58,12 @@ struct OrphanedLeftoversListView: View {
                                 Button("Ver en Finder") { OrbitDesktopActions.revealInFinder(orphan.url) }
                                     .buttonStyle(.link)
                                     .font(.caption)
+                                    .accessibilityLabel("Ver \(orphan.suspectedAppName) en Finder")
                             }
                             .padding(12)
                             .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                            .onTapGesture { viewModel.toggleOrphan(orphan.id) }
                         }
                     }
                 }

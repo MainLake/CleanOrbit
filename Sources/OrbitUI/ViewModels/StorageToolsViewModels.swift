@@ -13,7 +13,11 @@ public final class SpaceMapViewModel {
     public private(set) var removals: [URL: ManualRemoval] = [:]
     public private(set) var breadcrumbs: [URL] = []
     public private(set) var isLoading = false
-    public private(set) var statusBanner: String?
+    public internal(set) var statusBanner: String?
+    public internal(set) var bannerIsWarning = false
+    /// Lo último enviado a la Papelera desde aquí, mientras se pueda deshacer con el aviso a la vista.
+    var lastEntryID: UUID?
+    public internal(set) var isUndoing = false
     /// Fracción analizada de la carpeta actual (0...1).
     public private(set) var loadProgress: Double = 0
 
@@ -22,8 +26,8 @@ public final class SpaceMapViewModel {
     private let trashService: any TrashService
     private let runningAppsProvider: (any RunningAppsProvider)?
     private let homeDirectory: URL
-    private let history: CleanupHistoryUseCase?
-    private let onStorageChanged: @MainActor () async -> Void
+    let history: CleanupHistoryUseCase?
+    let onStorageChanged: @MainActor () async -> Void
     private var navigationTask: Task<Void, Never>?
     private var navigationID = UUID()
     private var removalsTask: Task<Void, Never>?
@@ -68,7 +72,7 @@ public final class SpaceMapViewModel {
     /// Una carpeta ya medida se abre al instante; las demás se miden una sola vez.
     public func navigate(to directoryURL: URL, resetBreadcrumbs: Bool = false, forceMeasure: Bool = false) {
         navigationTask?.cancel()
-        statusBanner = nil
+        showBanner(nil)
         let currentID = UUID()
         navigationID = currentID
 
@@ -100,7 +104,7 @@ public final class SpaceMapViewModel {
                 currentRootNode = index.node(at: directoryURL) ?? node
             } else {
                 currentRootNode = nil
-                statusBanner = String(localized: "macOS bloqueó esta carpeta. Activa el Acceso total al disco para verla.")
+                showBanner(String(localized: "macOS bloqueó esta carpeta. Activa el Acceso total al disco para verla."), isWarning: true)
             }
             isLoading = false
         }
@@ -138,31 +142,33 @@ public final class SpaceMapViewModel {
             (validator.manualRemoval(of: node.url), apps?.runningAppName(using: node.url))
         }.value
         if case .blocked(let reason) = removal {
-            statusBanner = reason
+            showBanner(reason, isWarning: true)
             return
         }
         if let openApp {
-            statusBanner = openApp == CleanupItem.systemProcessName
+            let message = openApp == CleanupItem.systemProcessName
                 ? String(localized: "macOS lo está usando")
                 : String(localized: "«\(openApp)» está abierta. Ciérrala y vuelve a intentarlo.")
+            showBanner(message, isWarning: true)
             return
         }
 
         let result = await trashService.moveToTrash(urls: [node.url])
         if let record = result.records.first {
-            let item = CleanupHistoryItem(title: node.name, record: record, allocatedBytes: node.allocatedBytes)
-            await history?.record(title: String(localized: "Mapa del disco: \(node.name)"), items: [item])
+            let item = CleanupHistoryItem(title: node.displayName, record: record, allocatedBytes: node.allocatedBytes)
+            let entryID = await history?.record(title: String(localized: "Mapa del disco: \(node.displayName)"), items: [item])
             await onStorageChanged()
             index.remove(node.url)
             // Si mientras tanto se abrió otra carpeta, su medición ya está en marcha.
             if !isLoading, let currentURL = breadcrumbs.last, let updated = index.node(at: currentURL) {
                 currentRootNode = updated
             }
-            statusBanner = String(localized: "«\(node.name)» está en la Papelera (\(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))). Puedes deshacerlo en Historial.")
+            showBanner(String(localized: "«\(node.displayName)» está en la Papelera (\(OrbitByteFormatter.string(fromBytes: node.allocatedBytes))). Puedes deshacerlo en Historial."))
+            lastEntryID = entryID
         } else if let failure = result.failures.first {
-            statusBanner = failure.humanReason
+            showBanner(failure.humanReason, isWarning: true)
         } else {
-            statusBanner = String(localized: "El archivo ya no está ahí.")
+            showBanner(String(localized: "El archivo ya no está ahí."), isWarning: true)
         }
     }
 }

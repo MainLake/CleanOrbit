@@ -92,7 +92,7 @@ struct OrbitSidebarView: View {
                             .font(.system(.headline, design: .rounded, weight: .bold))
                         Spacer(minLength: 0)
                         SettingsLink {
-                            Image(systemName: "gearshape")
+                            Image(systemName: "gearshape").iconHitArea(24)
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
@@ -114,8 +114,7 @@ struct OrbitSidebarView: View {
                         Text(section.subtitle).font(.caption2).foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: section.symbolName)
-                        .foregroundStyle(section == shellViewModel.selectedSection ? AnyShapeStyle(.primary) : AnyShapeStyle(OrbitTheme.accentCyan))
+                    SidebarIcon(symbolName: section.symbolName)
                 }
                 .padding(.vertical, 3)
                 .tag(section)
@@ -134,5 +133,16 @@ struct OrbitSidebarView: View {
                     .padding(.bottom, 12)
             }
         }
+    }
+}
+
+/// Icono que se lee tanto en una fila normal como en la seleccionada.
+private struct SidebarIcon: View {
+    let symbolName: String
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Image(systemName: symbolName)
+            .foregroundStyle(prominence == .increased ? Color.white : OrbitTheme.accentCyan)
     }
 }

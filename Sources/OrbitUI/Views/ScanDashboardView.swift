@@ -10,6 +10,19 @@ public struct ScanDashboardView: View {
     }
 
     public var body: some View {
+        ScrollViewReader { scroll in
+            content
+                // El resultado sale arriba: se lleva allí a quien limpió desde el final de la lista.
+                .onChange(of: viewModel.isCleaning) { _, isCleaning in
+                    if !isCleaning { withAnimation { scroll.scrollTo(Self.topID, anchor: .top) } }
+                }
+        }
+        .navigationTitle(viewModel.mode.title)
+    }
+
+    private static let topID = "top"
+
+    private var content: some View {
         ScrollView {
             VStack(spacing: 24) {
                 heroHeaderCard
@@ -17,16 +30,13 @@ public struct ScanDashboardView: View {
                 if let cleanupResult = viewModel.lastCleanupResult {
                     CleanupResultBannerView(
                         result: cleanupResult,
+                        nameOfFailed: viewModel.displayName(of:),
                         isBusy: viewModel.isCleaning,
                         isConfirming: $viewModel.isAwaitingPendingTrashConfirmation,
                         onUndo: viewModel.canUndoLastCleanup ? { Task { await viewModel.undoLastCleanup() } } : nil,
                         onRequestEmpty: viewModel.requestEmptyPendingTrash,
                         onConfirmEmpty: { Task { await viewModel.emptyPendingTrashNow() } }
                     )
-                }
-
-                if let message = viewModel.undoMessage {
-                    FeedbackNoticeView(message: message, isWarning: viewModel.undoIsWarning)
                 }
 
                 let unreadableAreas = viewModel.report?.unreadableAreas ?? []
@@ -47,11 +57,15 @@ public struct ScanDashboardView: View {
                 }
             }
             .padding(24)
+            .id(Self.topID)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let insights = viewModel.insights { PersonalFileFeedbackBar(viewModel: insights) }
+            VStack(spacing: 0) {
+                FeedbackBar(message: viewModel.undoMessage, isWarning: viewModel.undoIsWarning) { viewModel.undoMessage = nil }
+                if let insights = viewModel.insights { PersonalFileFeedbackBar(viewModel: insights) }
+                ScanCleanupBar(viewModel: viewModel)
+            }
         }
-        .navigationTitle(viewModel.mode.title)
         .confirmationDialog(
             "¿Borrar para siempre lo que está en la Papelera?",
             isPresented: $viewModel.isAwaitingPermanentDeletionConfirmation
@@ -84,19 +98,8 @@ public struct ScanDashboardView: View {
 
                 statusDescription
 
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) { ScanActionButtonsView(viewModel: viewModel) }
-                        .lineLimit(1)
-                        .fixedSize()
-
-                    Toggle(isOn: $viewModel.isDryRunEnabled) {
-                        Label("Solo simular", systemImage: "shield.lefthalf.filled")
-                            .font(.caption.weight(.medium))
-                    }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .help("Calcula cuánto se liberaría sin mover archivos.")
-                }
+                ScanActionButtonsView(viewModel: viewModel)
+                    .fixedSize()
             }
             Spacer(minLength: 0)
         }
@@ -114,11 +117,11 @@ public struct ScanDashboardView: View {
             Text(viewModel.currentRuleLabel)
                 .font(.callout)
                 .foregroundStyle(OrbitTheme.accentCyan)
-        } else if let report = viewModel.report {
+        } else if let report = viewModel.report, !report.items.isEmpty {
             Text("Encontrados: **\(OrbitByteFormatter.string(fromBytes: report.totalDiscoveredBytes))** (\(OrbitCountFormatter.string(report.items.count, "elemento", "elementos"))). \(reviewHint)")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-        } else {
+        } else if viewModel.report == nil {
             Text("Viene marcado lo que las apps vuelven a crear. El resto lo eliges tú.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -149,6 +152,7 @@ public struct ScanDashboardView: View {
                     category: group.category,
                     items: group.items,
                     totalBytes: group.totalBytes,
+                    closingItemID: viewModel.closingItemID,
                     onToggleItem: { viewModel.toggleItem($0) },
                     onCloseRunningApp: { id in Task { await viewModel.closeRunningAppAndSelect(id) } },
                     onSetAllInCategory: { viewModel.setCategorySelection(group.category, isSelected: $0) }

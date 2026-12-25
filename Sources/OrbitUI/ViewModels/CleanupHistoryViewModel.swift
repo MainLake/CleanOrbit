@@ -35,6 +35,8 @@ public final class CleanupHistoryViewModel {
         entry.items.filter { !$0.isRestored && restorableIDs.contains($0.id) }
     }
 
+    public func dismissFeedback() { feedbackMessage = nil }
+
     public func undo(_ entry: CleanupHistoryEntry) async {
         await restore(Set(restorableItems(in: entry).map(\.id)), from: entry)
     }

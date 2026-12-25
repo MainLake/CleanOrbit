@@ -14,8 +14,11 @@ public final class CleanScanViewModel {
     public private(set) var liveDiscoveredBytes: Int64 = 0
     public internal(set) var report: ScanReport?
     public internal(set) var lastCleanupResult: CleanupExecutionResult?
+    /// Aviso al pie: qué se devolvió, o por qué no se pudo cerrar una app.
     public internal(set) var undoMessage: String?
     public internal(set) var undoIsWarning = false
+    /// Elemento cuya app se está cerrando.
+    public internal(set) var closingItemID: UUID?
     public var isDryRunEnabled = false
     public var isAwaitingPermanentDeletionConfirmation = false
     public var isAwaitingPendingTrashConfirmation = false

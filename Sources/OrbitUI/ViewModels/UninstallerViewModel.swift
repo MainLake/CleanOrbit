@@ -9,9 +9,12 @@ public final class UninstallerViewModel {
     public private(set) var apps: [InstalledAppRecord] = []
     public private(set) var orphanedLeftovers: [OrphanedLeftover] = []
     public private(set) var isLoading = false
-    public private(set) var feedbackMessage: String?
+    public internal(set) var feedbackMessage: String?
     /// Indica que la última acción no se completó del todo.
-    public private(set) var feedbackIsWarning = false
+    public internal(set) var feedbackIsWarning = false
+    /// Lo último enviado a la Papelera desde aquí, mientras se pueda deshacer con el aviso a la vista.
+    var lastEntryID: UUID?
+    public internal(set) var isUndoing = false
     public var searchQuery = ""
     public let terminalTools: TerminalToolsViewModel?
 
@@ -19,8 +22,8 @@ public final class UninstallerViewModel {
     private let safetyValidator: any PathSafetyValidator
     private let trashService: any TrashService
     private let runningAppsProvider: any RunningAppsProvider
-    private let history: CleanupHistoryUseCase?
-    private let onStorageChanged: @MainActor () async -> Void
+    let history: CleanupHistoryUseCase?
+    let onStorageChanged: @MainActor () async -> Void
 
     public init(
         inventoryScanner: any AppInventoryScanner,
@@ -103,7 +106,7 @@ public final class UninstallerViewModel {
         let trashedSet = Set(result.trashedURLs.map { $0.standardizedFileURL.path })
         let items = chosen.historyItems(for: result.records)
 
-        await history?.record(title: String(localized: "Restos de apps borradas"), items: items)
+        let entryID = await history?.record(title: String(localized: "Restos de apps borradas"), items: items)
         orphanedLeftovers.removeAll { trashedSet.contains($0.url.standardizedFileURL.path) }
         let freed = items.reduce(Int64(0)) { $0 + $1.allocatedBytes }
         var message = String(localized: "En la Papelera: \(OrbitCountFormatter.string(items.count, "elemento", "elementos")) (\(OrbitByteFormatter.string(fromBytes: freed))).")
@@ -111,6 +114,7 @@ public final class UninstallerViewModel {
             message += " " + String(localized: "Sin mover: \(OrbitCountFormatter.string(failures.count, "elemento", "elementos")). \(failure.humanReason)")
         }
         showFeedback(message, isWarning: !failures.isEmpty)
+        lastEntryID = entryID
         await onStorageChanged()
     }
 
@@ -146,13 +150,16 @@ public final class UninstallerViewModel {
         let items = app.historyItems(for: records)
         let remaining = app.supportURLs.count - (records.count - bundleResult.records.count)
 
-        await history?.record(title: String(localized: "Desinstalación: \(app.displayName)"), items: items)
+        let entryID = await history?.record(title: String(localized: "Desinstalación: \(app.displayName)"), items: items)
         apps.removeAll { $0.id == app.id }
         let movedBytes = items.reduce(Int64(0)) { $0 + $1.allocatedBytes }
         showFeedback(
             uninstallMessage(for: app, removingData: removingData, movedBytes: movedBytes, remaining: remaining),
             isWarning: removingData && remaining > 0
         )
+        lastEntryID = entryID
+        // La búsqueda que la encontró ya no tiene resultados: se vuelve a la lista completa.
+        if filteredApps.isEmpty { searchQuery = "" }
         await onStorageChanged()
     }
 
@@ -168,10 +175,5 @@ public final class UninstallerViewModel {
             return String(localized: "«\(app.displayName)» está en la Papelera. Sin mover: \(OrbitCountFormatter.string(remaining, "carpeta", "carpetas")).")
         }
         return String(localized: "«\(app.displayName)» y sus datos están en la Papelera (\(size)). Puedes deshacerlo en Historial.")
-    }
-
-    private func showFeedback(_ message: String?, isWarning: Bool = false) {
-        feedbackMessage = message
-        feedbackIsWarning = isWarning
     }
 }

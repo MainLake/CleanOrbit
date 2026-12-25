@@ -15,7 +15,7 @@ struct UpdateNoticeView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button(action: onDismiss) {
-                    Image(systemName: "xmark").font(.caption)
+                    Image(systemName: "xmark").font(.caption).iconHitArea(24)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)

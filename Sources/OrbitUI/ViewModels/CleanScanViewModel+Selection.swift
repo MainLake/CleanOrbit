@@ -5,18 +5,28 @@ import OrbitDomain
 extension CleanScanViewModel {
     public func toggleItem(_ itemID: UUID) {
         guard var current = report,
-              let idx = current.items.firstIndex(where: { $0.id == itemID }) else { return }
+              let idx = current.items.firstIndex(where: { $0.id == itemID }),
+              current.items[idx].canToggleSelection else { return }
         current.items[idx].isSelected.toggle()
         report = current
     }
 
     public func closeRunningAppAndSelect(_ itemID: UUID) async {
-        guard let current = report,
+        guard closingItemID == nil, let current = report,
               let target = current.items.first(where: { $0.id == itemID }),
               let bundleID = target.associatedBundleIdentifier else { return }
 
+        closingItemID = itemID
+        undoMessage = nil
         let closed = await runningAppsProvider.terminateGracefully(bundleIdentifier: bundleID)
-        guard closed, var updated = report else { return }
+        closingItemID = nil
+        guard closed else {
+            let name = target.runningAppName ?? target.title
+            undoMessage = String(localized: "No se pudo cerrar «\(name)». Revisa si tiene documentos sin guardar.")
+            undoIsWarning = true
+            return
+        }
+        guard var updated = report else { return }
 
         for idx in updated.items.indices where updated.items[idx].associatedBundleIdentifier == bundleID {
             var refreshed = updated.items[idx].withRunningApp(name: nil)

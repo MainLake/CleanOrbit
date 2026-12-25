@@ -4,28 +4,32 @@ import SwiftUI
 /// Fila individual explicada sin tecnicismos, con icono real de la app y cierre en 1 clic si está abierta.
 public struct CleanupItemRowView: View {
     private let item: CleanupItem
+    private let isClosingApp: Bool
     private let onToggle: () -> Void
     private let onCloseRunningApp: () -> Void
 
     public init(
         item: CleanupItem,
+        isClosingApp: Bool = false,
         onToggle: @escaping () -> Void,
         onCloseRunningApp: @escaping () -> Void
     ) {
         self.item = item
+        self.isClosingApp = isClosingApp
         self.onToggle = onToggle
         self.onCloseRunningApp = onCloseRunningApp
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 8) {
             Button(action: onToggle) {
                 Image(systemName: item.isSelected ? "checkmark.square.fill" : "square")
                     .font(.body)
                     .foregroundStyle(item.isSelected ? OrbitTheme.accentCyan : .secondary)
+                    .iconHitArea()
             }
             .buttonStyle(.plain)
-            .disabled(item.isInUseBySystem && !item.isSelected)
+            .disabled(!item.canToggleSelection)
             .selectionAccessibility(item.title, isSelected: item.isSelected)
 
             AppIconBadgeView(
@@ -34,6 +38,7 @@ public struct CleanupItemRowView: View {
                 fallbackSymbol: item.category.symbolName,
                 size: 30
             )
+            .padding(.trailing, 4)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
@@ -54,7 +59,9 @@ public struct CleanupItemRowView: View {
                             .foregroundStyle(OrbitTheme.reviewAmber)
                         Button("Cerrar y marcar", action: onCloseRunningApp)
                             .buttonStyle(.bordered)
-                            .controlSize(.mini)
+                            .controlSize(.small)
+                            .disabled(isClosingApp)
+                        if isClosingApp { ProgressView().controlSize(.mini) }
                     }
                     .lineLimit(1)
                 }
@@ -65,12 +72,12 @@ public struct CleanupItemRowView: View {
 
                 if let lastUsedAt = item.lastUsedAt {
                     Text("Último uso: \(lastUsedAt.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption2.weight(.medium))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
 
                 Text(item.consequenceNote)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -84,7 +91,7 @@ public struct CleanupItemRowView: View {
                     OrbitDesktopActions.revealInFinder(item.url)
                 } label: {
                     Label("Ver en Finder", systemImage: "folder")
-                        .font(.caption2)
+                        .font(.caption)
                 }
                 .buttonStyle(.link)
                 .help(item.url.path)
@@ -93,5 +100,8 @@ public struct CleanupItemRowView: View {
         }
         .padding(10)
         .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        // Toda la fila marca y desmarca, no solo el cuadrito.
+        .contentShape(Rectangle())
+        .onTapGesture { if item.canToggleSelection { onToggle() } }
     }
 }

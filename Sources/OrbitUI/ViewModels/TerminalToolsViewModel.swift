@@ -13,6 +13,8 @@ public final class TerminalToolsViewModel {
     public private(set) var uninstallingID: TerminalTool.ID?
     public private(set) var feedbackMessage: String?
     public private(set) var feedbackIsWarning = false
+    public private(set) var isUndoing = false
+    private var lastUninstalled: TerminalTool?
 
     private let scanner: any TerminalToolScanner
     private let uninstallTool: UninstallTerminalToolUseCase
@@ -30,7 +32,7 @@ public final class TerminalToolsViewModel {
 
     public func refresh() async {
         guard !isLoading, uninstallingID == nil else { return }
-        feedbackMessage = nil
+        dismissFeedback()
         await load()
     }
 
@@ -41,7 +43,7 @@ public final class TerminalToolsViewModel {
     public func uninstall(_ tool: TerminalTool) async {
         guard uninstallingID == nil, !isLoading else { return }
         uninstallingID = tool.id
-        feedbackMessage = nil
+        dismissFeedback()
         let outcome = await uninstallTool.execute(folder: tool.folderURL)
         uninstallingID = nil
 
@@ -57,6 +59,7 @@ public final class TerminalToolsViewModel {
                 message += " " + String(localized: "Sin mover: \(OrbitCountFormatter.string(pending.count, "elemento", "elementos")).")
             }
             showFeedback(message, isWarning: !pending.isEmpty)
+            lastUninstalled = removed
             await onStorageChanged()
         case .stillRunning:
             showFeedback(String(localized: "«\(tool.name)» sigue en marcha. Ciérralo y vuelve a intentarlo."), isWarning: true)
@@ -65,6 +68,26 @@ public final class TerminalToolsViewModel {
             showFeedback(String(localized: "No se desinstaló «\(tool.name)». \(reason)"), isWarning: true)
             await load()
         }
+    }
+
+    public var canUndo: Bool { lastUninstalled != nil && !isUndoing }
+
+    public func undoLast() async {
+        guard let tool = lastUninstalled, !isUndoing else { return }
+        isUndoing = true
+        defer { isUndoing = false }
+
+        let result = await uninstallTool.undo(tool)
+        if !result.restored.isEmpty {
+            await load()
+            await onStorageChanged()
+        }
+        showFeedback(result.summary, isWarning: !result.failures.isEmpty)
+    }
+
+    public func dismissFeedback() {
+        feedbackMessage = nil
+        lastUninstalled = nil
     }
 
     private func load() async {
@@ -77,5 +100,6 @@ public final class TerminalToolsViewModel {
     private func showFeedback(_ message: String, isWarning: Bool) {
         feedbackMessage = message
         feedbackIsWarning = isWarning
+        lastUninstalled = nil
     }
 }

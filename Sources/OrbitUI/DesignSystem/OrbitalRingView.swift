@@ -74,7 +74,7 @@ public struct OrbitalRingView: View {
     private var ringTrim: CGFloat {
         switch state {
         case .idle:
-            return 0.18
+            return 0
         case .scanning(let progress, _):
             return max(0.12, min(1.0, progress))
         case .ready(let selected, let total):
@@ -106,7 +106,7 @@ public struct OrbitalRingView: View {
                 Image(systemName: "sparkles")
                     .font(.title2)
                     .foregroundStyle(OrbitTheme.accentCyan)
-                Text("Todo listo")
+                Text("Sin analizar")
                     .font(.system(.headline, design: .rounded))
                 Text("Analiza para empezar")
                     .font(.caption)

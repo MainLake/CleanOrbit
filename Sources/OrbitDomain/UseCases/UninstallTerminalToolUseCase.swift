@@ -76,6 +76,15 @@ public struct UninstallTerminalToolUseCase: Sendable {
         return .uninstalled(tool, pendingURLs: links.filter { !moved.contains($0) })
     }
 
+    /// Devuelve la última desinstalación de este programa.
+    public func undo(_ tool: TerminalTool) async -> RestoreBatchResult {
+        let entry = await history.entries().first { entry in
+            entry.items.contains { $0.originalURL == tool.folderURL && !$0.isRestored }
+        }
+        guard let entry else { return RestoreBatchResult(restored: [], failures: []) }
+        return await history.undo(entryID: entry.id)
+    }
+
     /// Un programa tarda un momento en cerrarse después de detener su arranque.
     private func hasClosed(_ tool: TerminalTool) async -> Bool {
         for attempt in 0..<6 {

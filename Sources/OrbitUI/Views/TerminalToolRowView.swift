@@ -37,7 +37,7 @@ struct TerminalToolRowView: View {
             Spacer()
             Text(OrbitByteFormatter.string(fromBytes: tool.folderBytes))
                 .font(.system(.callout, design: .rounded, weight: .bold))
-            Button { OrbitDesktopActions.revealInFinder(tool.folderURL) } label: { Image(systemName: "folder") }
+            Button { OrbitDesktopActions.revealInFinder(tool.folderURL) } label: { Image(systemName: "folder").iconHitArea() }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help("Ver en Finder")

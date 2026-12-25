@@ -31,6 +31,11 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
         runningAppName == Self.systemProcessName
     }
 
+    /// Lo de una app abierta no se limpia, así que tampoco se puede marcar. Desmarcarlo sí se puede siempre.
+    public var canToggleSelection: Bool {
+        isSelected || !isAppCurrentlyRunning
+    }
+
     public init(
         id: UUID = UUID(),
         ruleID: String,

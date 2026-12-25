@@ -27,10 +27,6 @@ public struct AppUninstallerView: View {
         VStack(alignment: .leading, spacing: 16) {
             headerSection
 
-            if selectedTab != .terminalTools, let message = viewModel.feedbackMessage {
-                FeedbackNoticeView(message: message, isWarning: viewModel.feedbackIsWarning)
-            }
-
             if selectedTab == .terminalTools, let tools = viewModel.terminalTools {
                 TerminalToolsListView(viewModel: tools)
             } else if viewModel.isLoading {
@@ -54,6 +50,15 @@ public struct AppUninstallerView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if selectedTab != .terminalTools {
+                FeedbackBar(
+                    message: viewModel.feedbackMessage, isWarning: viewModel.feedbackIsWarning, isBusy: viewModel.isUndoing,
+                    onUndo: viewModel.canUndo ? { Task { await viewModel.undoLast() } } : nil,
+                    onDismiss: viewModel.dismissFeedback
+                )
+            }
+        }
         .navigationTitle("Aplicaciones")
         .task {
             if viewModel.apps.isEmpty { await viewModel.refreshInventory() }
@@ -130,6 +135,7 @@ public struct AppUninstallerView: View {
                 ForEach(viewModel.filteredApps) { app in
                     InstalledAppRowView(
                         app: app,
+                        folder: viewModel.distinguishingFolder(of: app),
                         onCloseApp: { Task { await viewModel.closeAppGracefully(app) } },
                         onRequestUninstall: { appPendingConfirmation = app }
                     )

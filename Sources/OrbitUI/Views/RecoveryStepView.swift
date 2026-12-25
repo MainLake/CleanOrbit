@@ -113,6 +113,7 @@ struct RecoveryStepView: View {
                 ForEach(viewModel.items(in: step)) { item in
                     CleanupItemRowView(
                         item: item,
+                        isClosingApp: scan.closingItemID == item.id,
                         onToggle: { scan.toggleItem(item.id) },
                         onCloseRunningApp: { Task { await scan.closeRunningAppAndSelect(item.id) } }
                     )
