@@ -8,9 +8,9 @@ Su única conexión a internet es para avisarte de las versiones nuevas: al abri
 
 ## Descargar
 
-La versión 0.1.0 es una alfa: funciona, pero la han probado pocas personas y puede tener fallos. Haz una copia de seguridad antes de usarla y revisa la lista antes de limpiar.
+La versión actual es la 1.0.0. Como con cualquier app que borra archivos, conviene tener una copia de seguridad y revisar la lista antes de limpiar.
 
-1. Descarga `CleanOrbit-0.1.0.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
+1. Descarga `CleanOrbit-1.0.0.dmg` desde [Releases](https://github.com/MainLake/CleanOrbit/releases).
 2. Ábrelo y arrastra CleanOrbit a Applications.
 3. Abre la app y sigue la bienvenida para dar el Acceso total al disco. Sin ese permiso, macOS oculta algunas carpetas.
 
@@ -24,7 +24,7 @@ Si algo falla, [cuéntalo aquí](https://github.com/MainLake/CleanOrbit/issues/n
 - Limpieza profunda añade navegadores (sin cerrar sesiones), instaladores y archivos olvidados en Descargas, y cachés y proyectos de programación.
 - Recupera espacio usa ese mismo análisis y pregunta por un grupo de archivos en cada paso, del que más ocupa al que menos. Al final compara el espacio libre de antes y de ahora.
 - Mapa del disco enseña cuánto ocupa cada carpeta y permite enviar a la Papelera lo que elijas, de uno en uno.
-- Aplicaciones desinstala apps con sus datos, quita programas de terminal con sus comandos y su arranque automático, y encuentra restos de las apps que ya borraste.
+- Aplicaciones desinstala apps, con sus datos o sin ellos, quita programas de terminal con sus comandos y su arranque automático, y encuentra restos de las apps que ya borraste.
 - Historial guarda cada limpieza en tu Mac y permite devolver los archivos a su sitio mientras sigan en la Papelera.
 
 La primera vez que se abre, una bienvenida de tres pantallas explica cómo funciona y cómo dar el Acceso total al disco. Se puede volver a ver desde el menú Ayuda.

@@ -8,9 +8,9 @@ Its only internet connection is to let you know about new versions: when it open
 
 ## Download
 
-Version 0.1.0 is an alpha. It works, but few people have tested it and it may have bugs. Back up your Mac before using it, and check the list before you clean.
+The current version is 1.0.0. As with any app that deletes files, keep a backup and check the list before you clean.
 
-1. Download `CleanOrbit-0.1.0.dmg` from [Releases](https://github.com/MainLake/CleanOrbit/releases).
+1. Download `CleanOrbit-1.0.0.dmg` from [Releases](https://github.com/MainLake/CleanOrbit/releases).
 2. Open it and drag CleanOrbit to Applications.
 3. Open the app and follow the welcome to turn on Full Disk Access. Without it, macOS hides some folders.
 
@@ -24,7 +24,7 @@ If something goes wrong, [report it here](https://github.com/MainLake/CleanOrbit
 - Deep clean adds browsers (you stay signed in), installers and files forgotten in Downloads, and caches and projects from developer tools.
 - Free up space uses the same scan and asks about one group of files at a time, largest first. At the end it compares your free space before and after.
 - Disk map shows how much space each folder takes up and lets you move items to the Trash, one at a time.
-- Applications uninstalls apps along with their data, removes terminal programs with their commands and startup items, and finds leftovers from apps you already deleted.
+- Applications uninstalls apps, with or without their data, removes terminal programs with their commands and startup items, and finds leftovers from apps you already deleted.
 - History keeps a record of each cleanup on your Mac and can put files back as long as they are still in the Trash.
 
 The first time you open it, a three-page welcome explains how it works and how to turn on Full Disk Access. You can see it again from the Help menu.
