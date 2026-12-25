@@ -61,6 +61,18 @@ struct ManualRemovalTests {
         }
     }
 
+    @Test("Una fototeca o el interior de un paquete se bloquean también fuera de las carpetas personales")
+    func protectsPackagesAnywhere() throws {
+        defer { try? fm.removeItem(at: home) }
+        for path in ["Fotos viejas/Boda.photoslibrary/originals/a", "Downloads/Copia.photoslibrary/originals/a",
+                     "Downloads/Y.app/Contents/a"] { try write(path) }
+        for path in ["Fotos viejas/Boda.photoslibrary", "Fotos viejas/Boda.photoslibrary/originals",
+                     "Downloads/Copia.photoslibrary", "Downloads/Y.app/Contents"] {
+            #expect(!removal(path).isAllowed, "\(path)")
+        }
+        #expect(removal("Downloads/Y.app") == .personal(inICloud: false))
+    }
+
     @Test("Descargas y las carpetas creadas por el usuario avisan de que no se vuelven a crear")
     func warnsAboutOtherHomeItems() throws {
         defer { try? fm.removeItem(at: home) }

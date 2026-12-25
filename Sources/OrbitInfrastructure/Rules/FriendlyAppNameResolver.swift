@@ -73,15 +73,16 @@ public enum FriendlyAppNameResolver {
             // Al quitar segmentos no se pregunta por «com.fabricante»: podría ser otra app de la misma empresa.
             let isSpecificEnough = removedSegments == 0 || identifier.segments.count - removedSegments >= 3
             if isSpecificEnough, let app = installedApps.find(candidate) {
-                return (app.name, app.bundleID)
+                let isSystemProcess = identifier.isFromApple && AppleServiceNames.isTechnical(app.name)
+                return (isSystemProcess ? "macOS" : app.name, app.bundleID)
             }
         }
 
         let segment = identifier.meaningfulSegment
         if identifier.isFromApple {
-            // «helpd» o «passd» son servicios internos: su nombre no le dice nada a nadie.
-            let isReadable = segment.lowercased() != "apple" && segment.contains(where: \.isUppercase)
-            return (isReadable ? "macOS (\(humanizeCamelCase(segment)))" : "macOS", rawName)
+            if let service = AppleServiceNames.name(forSegment: segment) { return (service, rawName) }
+            let isTechnical = AppleServiceNames.isTechnical(segment)
+            return (isTechnical ? "macOS" : "macOS (\(humanizeCamelCase(segment)))", rawName)
         }
         return (brandSpellings[segment.lowercased()] ?? humanizeCamelCase(segment), rawName)
     }

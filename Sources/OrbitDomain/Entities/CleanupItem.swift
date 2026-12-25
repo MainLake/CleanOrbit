@@ -20,8 +20,15 @@ public struct CleanupItem: Identifiable, Sendable, Equatable {
     public let trashedFileNumber: UInt64?
     public var isSelected: Bool
 
+    /// Nombre común de los procesos internos de macOS, que no se ofrecen para cerrar.
+    public static let systemProcessName = "macOS"
+
     public var isAppCurrentlyRunning: Bool {
         runningAppName != nil
+    }
+
+    public var isInUseBySystem: Bool {
+        runningAppName == Self.systemProcessName
     }
 
     public init(

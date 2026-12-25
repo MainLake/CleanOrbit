@@ -26,8 +26,12 @@ struct FriendlyAppNameTests {
         ("md.obsidian", "Obsidian"),
         ("company.acme.Notes", "Notes"),
         ("com.mac.app", "Mac"),
-        ("com.apple.helpd", "macOS"),
-        ("com.apple.appstoreagent", "macOS"),
+        ("com.apple.helpd", "Ayuda de macOS"),
+        ("com.apple.appstoreagent", "App Store"),
+        ("com.apple.cache_delete", "macOS"),
+        ("com.apple.FeatureAccessAgent", "macOS"),
+        ("com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "macOS"),
+        ("com.apple.iTunesCloud", "Apple Music"),
         ("com.apple.AppleMediaServices", "macOS (Apple Media Services)"),
         ("com.apple", "macOS")
     ])
@@ -44,6 +48,16 @@ struct FriendlyAppNameTests {
         )
         #expect(resolved.name == "Acme Notas")
         #expect(resolved.bundleID == "com.acme.MacSys")
+    }
+
+    @Test("Un proceso interno de macOS no enseña su nombre técnico, aunque el sistema lo conozca como app")
+    func systemProcess() {
+        let id = "com.apple.coreservices.uiagent"
+        let resolved = FriendlyAppNameResolver.friendlyName(
+            forFolderName: id, installedApps: installed("CoreServicesUIAgent", id)
+        )
+        #expect(resolved.name == "macOS")
+        #expect(resolved.bundleID == id)
     }
 
     @Test("Un auxiliar .ShipIt toma el nombre de su app instalada")

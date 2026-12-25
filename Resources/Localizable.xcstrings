@@ -2520,6 +2520,46 @@
         }
       }
     },
+    "Ayuda de macOS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS-Hilfe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS Help"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda de macOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aide macOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aiuto macOS"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuda do macOS"
+          }
+        }
+      }
+    },
     "Aún no hay limpiezas" : {
       "localizations" : {
         "de" : {
@@ -10283,42 +10323,42 @@
         }
       }
     },
-    "No envía ningún dato fuera de tu Mac." : {
+    "No envía ningún dato tuyo. Al abrirse, solo consulta en GitHub si hay una versión nueva." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es werden keine Daten von deinem Mac gesendet."
+            "value" : "Es werden keine deiner Daten gesendet. Beim Öffnen wird nur bei GitHub nach einer neuen Version gesucht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It doesn’t send any data from your Mac."
+            "value" : "It sends none of your data. When it opens, it only checks GitHub for a new version."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No envía ningún dato fuera de tu Mac."
+            "value" : "No envía ningún dato tuyo. Al abrirse, solo consulta en GitHub si hay una versión nueva."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune donnée ne quitte votre Mac."
+            "value" : "Aucune de vos données n’est envoyée. À l’ouverture, l’app vérifie seulement sur GitHub s’il existe une nouvelle version."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun dato esce dal tuo Mac."
+            "value" : "Non invia nessun tuo dato. All’apertura controlla solo su GitHub se c’è una nuova versione."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não envia nenhum dado para fora do seu Mac."
+            "value" : "Não envia nenhum dado seu. Ao abrir, só consulta no GitHub se há uma versão nova."
           }
         }
       }
@@ -16919,6 +16959,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O macOS a usa quando falta memória RAM. Costuma diminuir ao reiniciar o Mac."
+          }
+        }
+      }
+    },
+    "macOS lo está usando" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird von macOS verwendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In use by macOS"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS lo está usando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé par macOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In uso da macOS"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em uso pelo macOS"
           }
         }
       }

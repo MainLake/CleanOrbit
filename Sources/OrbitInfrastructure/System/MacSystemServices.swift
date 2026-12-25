@@ -108,7 +108,9 @@ public struct WorkspaceRunningAppsProvider: RunningAppsProvider, Sendable {
         var mapping: [String: String] = [:]
         for app in NSWorkspace.shared.runningApplications {
             if let bundleID = app.bundleIdentifier {
-                mapping[bundleID] = app.localizedName ?? bundleID
+                // Los procesos internos de macOS no son apps que el usuario haya abierto ni deba cerrar.
+                let isSystemProcess = bundleID.hasPrefix("com.apple.") && app.activationPolicy != .regular
+                mapping[bundleID] = isSystemProcess ? CleanupItem.systemProcessName : app.localizedName ?? bundleID
             }
         }
         return mapping

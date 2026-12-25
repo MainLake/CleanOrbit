@@ -42,7 +42,11 @@ public struct CleanupItemRowView: View {
                 }
 
                 // En su propia línea: junto al título no cabe en la ventana mínima.
-                if let activeApp = item.runningAppName {
+                if item.isInUseBySystem {
+                    Label("macOS lo está usando", systemImage: "bolt.horizontal.circle.fill")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(OrbitTheme.reviewAmber)
+                } else if let activeApp = item.runningAppName {
                     HStack(spacing: 6) {
                         Label("\(activeApp) abierta", systemImage: "bolt.horizontal.circle.fill")
                             .font(.caption2.weight(.medium))
